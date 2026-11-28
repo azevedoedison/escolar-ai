@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { listDevices, revokeDevice, type DeviceRow } from '../lib/pairing';
+import { colors } from '../lib/theme';
+import { Body, Button, Card, Screen, Title } from '../components/ui';
 
 /** Aparelhos pareados da família, com botão para desconectar. */
 export default function Devices() {
@@ -11,14 +13,15 @@ export default function Devices() {
   }, [load]);
 
   return (
-    <View style={{ flex: 1, padding: 24, gap: 12 }}>
-      <Text style={{ fontSize: 24, fontWeight: '600' }}>Aparelhos conectados</Text>
-      {rows.length === 0 ? <Text>Nenhum aparelho pareado.</Text> : null}
+    <Screen>
+      <Title>📱 Aparelhos conectados</Title>
+      {rows.length === 0 ? <Body>Nenhum aparelho pareado.</Body> : null}
       {rows.map((d) => (
-        <View key={d.id} style={{ gap: 4 }}>
-          <Text>{d.child_nickname} · {d.label ?? d.platform}{d.revoked_at ? ' (desconectado)' : ''}</Text>
+        <Card key={d.id}>
+          <Text style={{ color: colors.text, fontSize: 16, fontWeight: '600' }}>{d.child_nickname} · {d.label ?? d.platform}{d.revoked_at ? ' (desconectado)' : ''}</Text>
           {d.revoked_at ? null : (
             <Button
+              variant="secondary"
               title="Desconectar"
               onPress={async () => {
                 await revokeDevice(d.id);
@@ -26,8 +29,8 @@ export default function Devices() {
               }}
             />
           )}
-        </View>
+        </Card>
       ))}
-    </View>
+    </Screen>
   );
 }

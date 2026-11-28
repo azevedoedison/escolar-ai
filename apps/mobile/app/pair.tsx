@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Button, Platform, Text, TextInput, View } from 'react-native';
+import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { isPairingCode } from '@tata/shared';
 import { pairDevice } from '../lib/api';
+import { Button, ErrorText, Input, Screen, Title } from '../components/ui';
 
 /** Tela do aparelho da criança: digita o código gerado pelo responsável. */
 export default function Pair() {
@@ -19,11 +20,11 @@ export default function Pair() {
   }
 
   return (
-    <View style={{ flex: 1, padding: 24, gap: 12, justifyContent: 'center' }}>
-      <Text style={{ fontSize: 24, fontWeight: '600' }}>Conectar este aparelho</Text>
-      <TextInput placeholder="Código de 6 números" keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} />
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+    <Screen center>
+      <Title>📱 Conectar este aparelho</Title>
+      <Input placeholder="Código de 6 números" keyboardType="number-pad" maxLength={6} value={code} onChangeText={setCode} />
+      {error ? <ErrorText>{error}</ErrorText> : null}
       <Button title="Conectar" onPress={submit} />
-    </View>
+    </Screen>
   );
 }

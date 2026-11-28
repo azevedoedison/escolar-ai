@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Button, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { plainText } from '@tata/shared';
 import { previewAsChild, type PreviewTurn } from '../../lib/guardian';
+import { colors, radius } from '../../lib/theme';
+import { Body, Button, ErrorText, Input, Screen, Title } from '../../components/ui';
 
 /**
  * "Testar como o filho vê". O pai não tem chat de uso livre: aqui a pergunta passa pelas regras do perfil do
@@ -30,20 +32,22 @@ export default function Preview() {
   }
 
   return (
-    <View style={{ flex: 1, padding: 24, gap: 12 }}>
-      <Text style={{ fontSize: 24, fontWeight: '600' }}>Testar como {name} vê</Text>
-      <Text accessibilityRole="alert">Só um teste: não aparece no histórico de {name}, não gera alerta e não conta no limite.</Text>
+    <Screen>
+      <Title>🧪 Testar como {name} vê</Title>
+      <Body accessibilityRole="alert" style={{ color: colors.warnText, backgroundColor: colors.warnBg, padding: 10, borderRadius: radius.sm }}>
+        Só um teste: não aparece no histórico de {name}, não gera alerta e não conta no limite.
+      </Body>
       <ScrollView contentContainerStyle={{ gap: 8 }}>
         {turns.map((t, i) => (
-          <View key={i} style={{ padding: 10, borderRadius: 8, backgroundColor: t.role === 'child' ? '#e4efe9' : '#f1f1f1' }}>
-            <Text style={{ fontSize: 12, color: '#555' }}>{t.role === 'child' ? 'Pergunta de teste' : 'Tatá'}</Text>
-            <Text>{plainText(t.content)}</Text>
+          <View key={i} style={{ padding: 12, borderRadius: radius.md, backgroundColor: t.role === 'child' ? '#2a1d4a' : colors.card, borderWidth: 1, borderColor: colors.cardBorder }}>
+            <Text style={{ fontSize: 12, color: colors.muted }}>{t.role === 'child' ? 'Pergunta de teste' : 'Tatá'}</Text>
+            <Text style={{ color: colors.text }}>{plainText(t.content)}</Text>
           </View>
         ))}
       </ScrollView>
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-      <TextInput placeholder="Escreva como o filho escreveria" value={text} onChangeText={setText} />
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      <Input placeholder="Escreva como o filho escreveria" value={text} onChangeText={setText} />
       <Button title={busy ? 'Pensando...' : 'Enviar teste'} onPress={send} disabled={busy} />
-    </View>
+    </Screen>
   );
 }

@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Button, Switch, Text, TextInput, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import { Link, useRouter } from 'expo-router';
 import { validateSignup, type SignupErrors } from '@tata/shared';
 import { signUp } from '../../lib/auth';
+import { colors } from '../../lib/theme';
+import { Button, ErrorText, FieldError, Input, Screen, Title, linkStyle } from '../../components/ui';
 
 export default function Signup() {
   const router = useRouter();
@@ -23,25 +25,25 @@ export default function Signup() {
   }
 
   return (
-    <View style={{ flex: 1, padding: 24, gap: 12, justifyContent: 'center' }}>
-      <Text style={{ fontSize: 24, fontWeight: '600' }}>Criar conta de responsável</Text>
-      <TextInput placeholder="Seu nome" value={name} onChangeText={setName} />
-      {errors.name ? <Text>{errors.name}</Text> : null}
-      <TextInput placeholder="E-mail" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
-      {errors.email ? <Text>{errors.email}</Text> : null}
-      <TextInput placeholder="Senha (mínimo 8 caracteres)" secureTextEntry value={password} onChangeText={setPassword} />
-      {errors.password ? <Text>{errors.password}</Text> : null}
+    <Screen center>
+      <Title>✨ Criar conta de responsável</Title>
+      <Input placeholder="Seu nome" value={name} onChangeText={setName} />
+      {errors.name ? <FieldError>{errors.name}</FieldError> : null}
+      <Input placeholder="E-mail" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
+      {errors.email ? <FieldError>{errors.email}</FieldError> : null}
+      <Input placeholder="Senha (mínimo 8 caracteres)" secureTextEntry value={password} onChangeText={setPassword} />
+      {errors.password ? <FieldError>{errors.password}</FieldError> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Switch value={consent} onValueChange={setConsent} />
-        <Text style={{ flex: 1 }}>
+        <Switch value={consent} onValueChange={setConsent} trackColor={{ true: colors.purple, false: colors.cardBorder }} thumbColor="#fff" />
+        <Text style={{ flex: 1, color: colors.muted, fontSize: 14, lineHeight: 20 }}>
           Sou responsável legal pela criança e concordo com o tratamento dos dados dela para o funcionamento da Tatá IA,
           incluindo guardar as conversas para eu acompanhar.
         </Text>
       </View>
-      {errors.consent ? <Text>{errors.consent}</Text> : null}
-      {message ? <Text accessibilityRole="alert">{message}</Text> : null}
+      {errors.consent ? <FieldError>{errors.consent}</FieldError> : null}
+      {message ? <ErrorText>{message}</ErrorText> : null}
       <Button title="Criar conta" onPress={submit} />
-      <Link href="/login">Já tenho conta</Link>
-    </View>
+      <Link href="/login" style={linkStyle}>Já tenho conta</Link>
+    </Screen>
   );
 }
