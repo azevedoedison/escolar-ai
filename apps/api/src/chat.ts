@@ -111,7 +111,8 @@ export function createChatRoutes(deps: ChatDeps) {
             { role: 'user', content: text },
           ],
         );
-      } catch {
+      } catch (e) {
+        console.error('geração falhou:', e instanceof Error ? e.message : 'erro desconhecido');
         decision = 'block';
         answer = safeResponse({ decision: 'block', category: 'classificador_indisponivel' });
         break run;

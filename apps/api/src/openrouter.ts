@@ -17,7 +17,11 @@ export function createOpenRouter(
       headers: { 'content-type': 'application/json', authorization: `Bearer ${opts.apiKey}` },
       body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, ...messages] }),
     });
-    if (!res.ok) throw new Error(`modelo respondeu ${res.status}`);
+    if (!res.ok) {
+      let detail = '';
+      try { detail = ((await res.json()) as { error?: { message?: string } }).error?.message ?? ''; } catch { /* corpo não é JSON */ }
+      throw new Error(`modelo respondeu ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
+    }
     const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
     const text = data.choices?.[0]?.message?.content ?? '';
     if (!text.trim()) throw new Error('modelo devolveu resposta vazia');

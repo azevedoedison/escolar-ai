@@ -24,5 +24,14 @@ if [ -z "${OPENROUTER_API_KEY:-}" ]; then
   echo "Aviso: sem OPENROUTER_API_KEY. Usando chave de mentira: o chat vai mostrar erro, o resto funciona." >&2
   export OPENROUTER_API_KEY=sem-chave
 fi
+if [ "$OPENROUTER_API_KEY" != "sem-chave" ]; then
+  modelo="${TATA_MODEL:-z-ai/glm-5.3-flash}"
+  resp=$(curl -s -m 40 -w '\n%{http_code}' https://openrouter.ai/api/v1/chat/completions \
+    -H "Authorization: Bearer $OPENROUTER_API_KEY" -H 'Content-Type: application/json' \
+    -d "{\"model\":\"$modelo\",\"max_tokens\":5,\"messages\":[{\"role\":\"user\",\"content\":\"oi\"}]}" || true)
+  code=$(printf '%s' "$resp" | tail -n1)
+  if [ "$code" = "200" ]; then echo "OpenRouter ok (modelo $modelo)."
+  else echo "ATENÇÃO: OpenRouter respondeu $code para o modelo $modelo: $(printf '%s' "$resp" | sed '$d' | cut -c1-300)" >&2; fi
+fi
 echo "Supabase local pronto. Abra http://localhost:8081 (para parar o banco depois: npx supabase stop)"
 exec ./scripts/dev.sh
