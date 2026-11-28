@@ -6,6 +6,7 @@ import { parseTimelineQuery } from '@tata/shared';
 import type { AuthStore } from './pairing-store';
 import { isUuid, type GuardianStore } from './guardian-store';
 import type { ChildContext } from './store';
+import type { AlertStore } from './alerts-store';
 
 /** Prévia "testar como o filho vê": as regras do perfil do filho, sem gravar nada. */
 export interface PreviewDeps {
@@ -22,7 +23,12 @@ export interface GuardianDeps {
   store: GuardianStore;
   auth: Pick<AuthStore, 'verifyGuardian'>;
   preview?: PreviewDeps;
+  /** Alertas (M-32). Ausente: as rotas de alerta e de aparelho para push respondem 404. */
+  alerts?: AlertStore;
 }
+
+// Token do Expo: ExponentPushToken[...] ou ExpoPushToken[...].
+const EXPO_TOKEN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{8,200}\]$/;
 
 const PREVIEW_HISTORY_LIMIT = 20;
 const PREVIEW_TEXT_MAX = 6000;
@@ -39,7 +45,7 @@ function parseHistory(v: unknown): { role: 'child' | 'tata'; content: string }[]
   return out;
 }
 
-export function createGuardianRoutes({ store, auth, preview }: GuardianDeps) {
+export function createGuardianRoutes({ store, auth, preview, alerts }: GuardianDeps) {
   const app = new Hono();
 
   // Dados de crianças: nunca em cache e nunca reinterpretados como outro tipo de conteúdo.
@@ -91,6 +97,51 @@ export function createGuardianRoutes({ store, auth, preview }: GuardianDeps) {
     if (!text || text.length > PREVIEW_TEXT_MAX || !history) return c.json({ error: 'mensagem_invalida' }, 400);
     const { answer, decision } = await preview.respond(child, text, history, { countUsage: false });
     return c.json({ preview: true, message: { role: 'tata', content: answer }, decision });
+  });
+
+  // Alertas da família (M-32). Só metadados: nada do conteúdo da conversa, então não pede a senha de novo.
+  app.get('/guardian/alerts', async (c) => {
+    const g = await guardian(c);
+    if (!g) return c.json({ error: 'nao_autorizado' }, 401);
+    if (!alerts) return c.json({ error: 'indisponivel' }, 404);
+    const s = c.req.query('status');
+    if (s !== undefined && s !== 'new' && s !== 'seen' && s !== 'resolved') return c.json({ error: 'filtro_invalido' }, 400);
+    return c.json({ alerts: await alerts.list(g.familyId, s) });
+  });
+
+  // Marcar como visto ou resolvido. Alerta de outra família responde 404, igual a um que não existe.
+  app.post('/guardian/alerts/:alertId', async (c) => {
+    const g = await guardian(c);
+    if (!g) return c.json({ error: 'nao_autorizado' }, 401);
+    if (!alerts) return c.json({ error: 'indisponivel' }, 404);
+    const body = (await c.req.json().catch(() => null)) as { status?: unknown } | null;
+    if (body?.status !== 'seen' && body?.status !== 'resolved') return c.json({ error: 'estado_invalido' }, 400);
+    const status = await alerts.setStatus(g.familyId, c.req.param('alertId'), body.status);
+    if (!status) return c.json({ error: 'alerta_nao_encontrado' }, 404);
+    return c.json({ status });
+  });
+
+  // Aparelho do responsável que recebe push.
+  app.post('/guardian/push-token', async (c) => {
+    const g = await guardian(c);
+    if (!g) return c.json({ error: 'nao_autorizado' }, 401);
+    if (!alerts) return c.json({ error: 'indisponivel' }, 404);
+    const b = (await c.req.json().catch(() => null)) as { token?: unknown; platform?: unknown } | null;
+    if (typeof b?.token !== 'string' || !EXPO_TOKEN.test(b.token) || (b.platform !== 'android' && b.platform !== 'ios')) {
+      return c.json({ error: 'token_invalido' }, 400);
+    }
+    await alerts.savePushToken(g.guardianId, b.token, b.platform);
+    return c.body(null, 204);
+  });
+
+  app.delete('/guardian/push-token', async (c) => {
+    const g = await guardian(c);
+    if (!g) return c.json({ error: 'nao_autorizado' }, 401);
+    if (!alerts) return c.json({ error: 'indisponivel' }, 404);
+    const b = (await c.req.json().catch(() => null)) as { token?: unknown } | null;
+    if (typeof b?.token !== 'string') return c.json({ error: 'token_invalido' }, 400);
+    await alerts.removePushToken(g.guardianId, b.token);
+    return c.body(null, 204);
   });
 
   return app;

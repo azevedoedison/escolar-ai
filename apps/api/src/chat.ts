@@ -12,6 +12,7 @@ import {
 import { verifyToken } from './auth';
 import type { Generator } from './anthropic';
 import { buildSystemPrompt } from './prompt';
+import type { AlertService } from './alerts';
 import type { ChatStore, ChildContext, SafetyEventInput } from './store';
 
 export interface ChatDeps {
@@ -19,6 +20,8 @@ export interface ChatDeps {
   generator: Generator;
   classifier: ModelClient;
   tokenSecret: string;
+  /** Alertas aos responsáveis (M-32). Ausente: nenhum alerta é criado. */
+  alerts?: AlertService;
   now?: () => number;
 }
 
@@ -151,8 +154,14 @@ export function createChatRoutes(deps: ChatDeps) {
     const { answer, decision, events } = await respond(child, text, history, { countUsage: true });
 
     const tataMessageId = await deps.store.addMessage(conversationId, 'tata', answer);
+    const eventIds: string[] = [];
     for (const { target, ...e } of events) {
-      await deps.store.addSafetyEvent({ ...e, messageId: target === 'child' ? childMessageId : tataMessageId });
+      eventIds.push(await deps.store.addSafetyEvent({ ...e, messageId: target === 'child' ? childMessageId : tataMessageId }));
+    }
+    // O alerta é gravado antes de responder; o envio de push e e-mail segue em segundo plano e não atrasa a criança.
+    if (deps.alerts && events.some((e) => e.decision !== 'allow' && e.decision !== 'care')) {
+      const { delivered } = await deps.alerts.onEvents(eventIds);
+      delivered.catch(() => undefined);
     }
     return c.json({ conversationId, message: { id: tataMessageId, role: 'tata', content: answer }, decision });
   });

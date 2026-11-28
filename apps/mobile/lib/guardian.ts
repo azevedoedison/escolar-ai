@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { TimelineFilters, TimelinePage } from '@tata/shared';
+import type { AlertStatus, TimelineFilters, TimelinePage } from '@tata/shared';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const KEY = 'tata.guardianModeToken';
@@ -22,7 +22,7 @@ export type GuardianResult<T> =
 export const saveGuardianModeToken = (token: string) => AsyncStorage.setItem(KEY, token);
 export const clearGuardianModeToken = () => AsyncStorage.removeItem(KEY);
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<GuardianResult<T>> {
+async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<GuardianResult<T>> {
   const token = (await AsyncStorage.getItem(LOGIN_KEY)) ?? (await AsyncStorage.getItem(KEY));
   if (!token) return { ok: false, expired: true, message: 'Entre de novo para ver o painel.' };
   try {
@@ -50,6 +50,25 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
   }
 }
 const get = <T>(path: string) => request<T>('GET', path);
+
+export type AlertReason = 'crisis' | 'repeat_block' | 'bypass';
+export interface GuardianAlert {
+  id: string;
+  childId: string;
+  nickname: string;
+  reason: AlertReason;
+  category: string;
+  status: AlertStatus;
+  createdAt: string;
+}
+
+/** Alertas da família (M-32), mais recentes primeiro. Só metadados: a conversa fica atrás da senha. */
+export const listAlerts = (status?: AlertStatus) => get<{ alerts: GuardianAlert[] }>(`/guardian/alerts${status ? `?status=${status}` : ''}`);
+
+export const setAlertStatus = (alertId: string, status: 'seen' | 'resolved') =>
+  request<{ status: AlertStatus }>('POST', `/guardian/alerts/${encodeURIComponent(alertId)}`, { status });
+
+export const sendPushToken = (token: string, platform: 'android' | 'ios') => request<unknown>('POST', '/guardian/push-token', { token, platform });
 
 /** Ver o histórico e excluir pedem a senha de novo; a confirmação vale por 10 minutos. */
 export const confirmPassword = (password: string) => request<{ reauthUntil: string }>('POST', '/guardian/reauth', { password });

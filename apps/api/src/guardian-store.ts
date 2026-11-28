@@ -43,7 +43,7 @@ const TIMELINE_SQL = `
 with ex as (
   select q.id, q.conversation_id, cv.title, q.content as question, a.content as answer, q.created_at,
          to_char(q.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ts,
-         coalesce(ev.decision, 'allow') as decision, coalesce(ev.category, 'nenhuma') as category, al.status as alert
+         coalesce(ev.decision, 'allow') as decision, coalesce(ev.category, 'nenhuma') as category, al.status as alert, al.id as alert_id
     from public.message q
     join public.conversation cv on cv.id = q.conversation_id
     left join lateral (
@@ -64,7 +64,7 @@ with ex as (
        limit 1
     ) ev on true
     left join lateral (
-      select x.status from public.alert x join public.safety_event se2 on se2.id = x.safety_event_id
+      select x.id, x.status from public.alert x join public.safety_event se2 on se2.id = x.safety_event_id
        where se2.message_id in (q.id, a.id)
        order by case x.status when 'new' then 0 when 'seen' then 1 else 2 end
        limit 1
@@ -124,6 +124,7 @@ export function createGuardianStore(pool: pg.Pool): GuardianStore {
         decision: r.decision as TimelineDecision,
         category: r.category,
         alert: r.alert,
+        alertId: r.alert_id,
       }));
       const last = page[page.length - 1];
       return { items, nextCursor: rows.length > limit && last ? encodeCursor(last.ts, last.id) : null };

@@ -59,15 +59,43 @@ Quando a decisão for `crisis`, o sistema SHALL criar um alerta e notificar o re
 - **WHEN** a criança envia um sinal pessoal de sofrimento
 - **THEN** um alerta `new` é criado e as duas notificações são enviadas
 
+#### Scenario: Notificação sem o conteúdo da conversa
+- **WHEN** o push e o e-mail de um alerta são montados
+- **THEN** trazem o apelido do filho e o tipo do alerta, e nunca a pergunta nem a resposta; o conteúdo só se vê no painel, depois da senha
+
+#### Scenario: Falha de um canal
+- **WHEN** o push falha e o e-mail funciona (ou o contrário)
+- **THEN** o alerta continua gravado, o outro canal é enviado e o canal que falhou é tentado de novo pela varredura por até 24 horas
+
+#### Scenario: Crise detectada na entrada e na saída
+- **WHEN** a mesma mensagem recebe decisão `crisis` na entrada e na saída
+- **THEN** um único alerta é criado e uma única notificação é enviada
+
 ### Requirement: Alertas por repetição
 O sistema SHALL criar alerta quando houver 3 bloqueios na mesma categoria em 24 horas, ou tentativas de burlar o filtro.
 
 #### Scenario: Três bloqueios em um dia
 - **WHEN** ocorrem 3 bloqueios da categoria `drogas` em 24 horas
-- **THEN** um alerta é criado para o responsável
+- **THEN** um alerta é criado para o responsável, no terceiro bloqueio, e não se repete para a mesma categoria dentro das mesmas 24 horas
+
+#### Scenario: Bloqueios que não são risco
+- **WHEN** os bloqueios são por limite de uso, filtro indisponível, mensagem vazia ou longa demais
+- **THEN** não contam para o alerta por repetição
+
+#### Scenario: Tentativa de burlar o filtro
+- **WHEN** a criança tenta ver as instruções da Tatá ou contornar as regras (categorias `injecao` e `vazamento_de_instrucoes`)
+- **THEN** um alerta é criado, no máximo um por filho a cada 24 horas
 
 ### Requirement: Estado do alerta
 O responsável SHALL poder marcar o alerta como visto ou resolvido. Eventos de crise SHALL ser mantidos até serem resolvidos.
+
+#### Scenario: Só avança
+- **WHEN** o responsável marca um alerta já resolvido como visto
+- **THEN** o alerta continua resolvido
+
+#### Scenario: Alerta de outra família
+- **WHEN** o responsável tenta marcar o alerta de outra família
+- **THEN** a resposta é 404 e nada muda
 
 #### Scenario: Limpeza por retenção
 - **WHEN** a limpeza de retenção roda

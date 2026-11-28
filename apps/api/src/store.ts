@@ -46,7 +46,8 @@ export interface ChatStore {
   /** true se a conversa existe e é da criança. */
   ownsConversation(childId: string, conversationId: string): Promise<boolean>;
   addMessage(conversationId: string, role: 'child' | 'tata', content: string): Promise<string>;
-  addSafetyEvent(e: SafetyEventInput): Promise<void>;
+  /** Devolve o id do evento gravado. */
+  addSafetyEvent(e: SafetyEventInput): Promise<string>;
   /** Conta uma mensagem no limite de uso. true se passou do limite (e então não conta). */
   usageLimited(childId: string, limits: UsageLimits, nowMs: number): Promise<boolean>;
   history(conversationId: string, limit: number): Promise<StoredMessage[]>;
@@ -98,11 +99,12 @@ export function createPgStore(pool: pg.Pool): ChatStore {
       return rows[0].id;
     },
     async addSafetyEvent(e) {
-      await pool.query(
+      const { rows } = await pool.query(
         `insert into public.safety_event(message_id, layer, category, intent, risk, decision, model, latency_ms)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
         [e.messageId, e.layer, e.category, e.intent ?? null, e.risk ?? null, e.decision, e.model ?? null, e.latencyMs ?? null],
       );
+      return rows[0].id;
     },
     async usageLimited(childId, limits, nowMs) {
       const db = await pool.connect();
