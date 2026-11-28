@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+command -v node >/dev/null || { echo "Falta o Node 22. Instale com: brew install node@22 (ou https://nodejs.org)." >&2; exit 1; }
+command -v pnpm >/dev/null || { echo "Falta o pnpm. Instale com: corepack enable   (se der erro: npm install -g pnpm). Depois rode este script de novo." >&2; exit 1; }
 command -v docker >/dev/null || { echo "Instale e abra o Docker Desktop antes (https://www.docker.com/products/docker-desktop)." >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "O Docker está instalado, mas fechado. Abra o Docker Desktop e tente de novo." >&2; exit 1; }
 
