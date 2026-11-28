@@ -9,9 +9,9 @@
 - [x] 1.7 Prévia "testar como o filho vê", sem gravar nada
 
 ## 2. Alertas
-- [ ] 2.1 Regras de alerta (crise, 3 bloqueios em 24h, burla do filtro) sobre `safety_event`
-- [ ] 2.2 Envio por push (Expo) e e-mail (Resend)
-- [ ] 2.3 Marcar como visto e resolvido
+- [x] 2.1 Regras de alerta (crise, 3 bloqueios em 24h, burla do filtro) sobre `safety_event`
+- [x] 2.2 Envio por push (Expo) e e-mail (Resend)
+- [x] 2.3 Marcar como visto e resolvido
 
 ## 3. Configurações
 - [ ] 3.1 Rigor (estrito ou padrão), modo Lição de Casa, limite diário, persistidos em `family_settings`

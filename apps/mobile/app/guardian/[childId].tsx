@@ -10,7 +10,7 @@ import {
   type TimelineFilters,
   type TimelineItem,
 } from '@tata/shared';
-import { confirmPassword, loadTimeline } from '../../lib/guardian';
+import { confirmPassword, loadTimeline, setAlertStatus } from '../../lib/guardian';
 
 const ALERT_LABELS = { new: 'Alerta novo', seen: 'Alerta visto', resolved: 'Alerta resolvido' } as const;
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -61,6 +61,13 @@ export default function Timeline() {
   useEffect(() => {
     void fetchPage(applied, null);
   }, [applied, fetchPage]);
+
+  async function markAlert(item: TimelineItem, status: 'seen' | 'resolved') {
+    if (!item.alertId) return;
+    const r = await setAlertStatus(item.alertId, status);
+    if (!r.ok) return setError(r.message);
+    setItems((prev) => prev.map((i) => (i.alertId === item.alertId ? { ...i, alert: r.data.status } : i)));
+  }
 
   async function unlock() {
     const r = await confirmPassword(password);
@@ -133,6 +140,8 @@ export default function Timeline() {
             {DECISION_LABELS[item.decision]} · {categoryLabel(item.category)}
             {item.alert ? ` · ${ALERT_LABELS[item.alert]}` : ''}
           </Text>
+          {item.alertId && item.alert === 'new' ? <Button title="Marcar alerta como visto" onPress={() => void markAlert(item, 'seen')} /> : null}
+          {item.alertId && item.alert !== 'resolved' ? <Button title="Marcar alerta como resolvido" onPress={() => void markAlert(item, 'resolved')} /> : null}
         </View>
       )}
     />

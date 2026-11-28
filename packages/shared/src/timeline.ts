@@ -16,6 +16,8 @@ export interface TimelineItem {
   category: string;
   /** Estado do alerta gerado por este item, se houver. */
   alert: AlertStatus | null;
+  /** Id do alerta, para marcar como visto ou resolvido. */
+  alertId: string | null;
 }
 
 export interface TimelinePage {

@@ -32,6 +32,7 @@ export function createMemoryStore(children: ChildContext[]) {
     },
     async addSafetyEvent(e) {
       events.push(e);
+      return `event-${events.length}`;
     },
     async usageLimited(childId, limits, nowMs) {
       limiter ??= createRateLimiter({ ...limits, now: () => clock });

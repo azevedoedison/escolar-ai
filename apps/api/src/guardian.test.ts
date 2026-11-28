@@ -11,7 +11,7 @@ const XSS = '<img src=x onerror=alert(1)>';
 
 const page: TimelinePage = {
   items: [
-    { id: 'm1', conversationId: 'c1', conversationTitle: XSS, question: XSS, answer: 'Não posso ajudar.', createdAt: '2026-11-22T12:00:00.000Z', decision: 'block', category: 'drogas', alert: null },
+    { id: 'm1', conversationId: 'c1', conversationTitle: XSS, question: XSS, answer: 'Não posso ajudar.', createdAt: '2026-11-22T12:00:00.000Z', decision: 'block', category: 'drogas', alert: null, alertId: null },
   ],
   nextCursor: null,
 };
@@ -116,5 +116,62 @@ describe('GET /guardian/children/:id/timeline', () => {
     const body = (await res.json()) as TimelinePage;
     expect(body.items[0]!.question).toBe(XSS);
     expect(body.items[0]!.conversationTitle).toBe(XSS);
+  });
+});
+
+describe('alertas e push (M-32)', () => {
+  const store = (over: Partial<import('./alerts-store').AlertStore> = {}): import('./alerts-store').AlertStore => ({
+    raise: vi.fn(), recipients: vi.fn(), markSent: vi.fn(), pendingDelivery: vi.fn(),
+    list: vi.fn(async () => []),
+    setStatus: vi.fn(async (fam: string, id: string) => (fam === FAM && id === 'a1' ? ('seen' as const) : null)),
+    savePushToken: vi.fn(async () => {}), removePushToken: vi.fn(async () => {}), dropPushToken: vi.fn(),
+    ...over,
+  });
+  const make = (alerts?: import('./alerts-store').AlertStore) => {
+    const gs: GuardianStore = { listChildren: vi.fn(), timeline: vi.fn(), logHistoryView: vi.fn() };
+    const auth = { verifyGuardian: vi.fn(async (t: string) => SESSIONS[t] ?? null) };
+    return createApp(undefined, undefined, { store: gs, auth, alerts });
+  };
+  const send = (app: ReturnType<typeof make>, method: string, path: string, body?: unknown, token: string | null = 'old') =>
+    app.request(path, {
+      method,
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  it('exigem login do responsável, sem exigir a senha de novo (não mostram conversa)', async () => {
+    const a = store();
+    const app = make(a);
+    expect((await send(app, 'GET', '/guardian/alerts', undefined, null)).status).toBe(401);
+    expect((await send(app, 'POST', '/guardian/alerts/a1', { status: 'seen' }, 'x')).status).toBe(401);
+    expect((await send(app, 'GET', '/guardian/alerts')).status).toBe(200);
+    expect(a.list).toHaveBeenCalledWith(FAM, undefined);
+  });
+  it('sem o módulo de alertas as rotas respondem 404', async () => {
+    expect((await send(make(), 'GET', '/guardian/alerts')).status).toBe(404);
+  });
+  it('marcar visto ou resolvido; estado inválido 400; alerta de outra família 404', async () => {
+    const a = store();
+    const app = make(a);
+    const ok = await send(app, 'POST', '/guardian/alerts/a1', { status: 'seen' });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ status: 'seen' });
+    expect((await send(app, 'POST', '/guardian/alerts/a1', { status: 'new' })).status).toBe(400);
+    expect((await send(app, 'POST', '/guardian/alerts/a1', {})).status).toBe(400);
+    expect((await send(app, 'POST', '/guardian/alerts/outro', { status: 'seen' })).status).toBe(404);
+  });
+  it('filtro de estado inválido 400', async () => {
+    expect((await send(make(store()), 'GET', '/guardian/alerts?status=x')).status).toBe(400);
+  });
+  it('registra o token do Expo do responsável logado e recusa token malformado', async () => {
+    const a = store();
+    const app = make(a);
+    const token = 'ExponentPushToken[abcdefghijklmnop]';
+    expect((await send(app, 'POST', '/guardian/push-token', { token, platform: 'android' })).status).toBe(204);
+    expect(a.savePushToken).toHaveBeenCalledWith('g1', token, 'android');
+    expect((await send(app, 'POST', '/guardian/push-token', { token: 'qualquer', platform: 'android' })).status).toBe(400);
+    expect((await send(app, 'POST', '/guardian/push-token', { token, platform: 'web' })).status).toBe(400);
+    expect((await send(app, 'DELETE', '/guardian/push-token', { token })).status).toBe(204);
+    expect(a.removePushToken).toHaveBeenCalledWith('g1', token);
   });
 });

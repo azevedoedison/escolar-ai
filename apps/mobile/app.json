@@ -5,7 +5,12 @@
     "scheme": "tataia",
     "version": "0.0.0",
     "orientation": "default",
-    "web": { "bundler": "metro" },
-    "plugins": ["expo-router"]
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications"
+    ]
   }
 }
