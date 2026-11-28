@@ -10,7 +10,7 @@ export function createMemoryStore(children: ChildContext[]) {
   const events: SafetyEventInput[] = [];
   let tick = 0;
   let clock = 0;
-  let limiter: ReturnType<typeof createRateLimiter> | undefined;
+  const limiters = new Map<string, ReturnType<typeof createRateLimiter>>();
   const stamp = () => new Date(Date.UTC(2026, 10, 22, 12, 0, tick++)).toISOString();
 
   const store: ChatStore = {
@@ -34,7 +34,11 @@ export function createMemoryStore(children: ChildContext[]) {
       events.push(e);
     },
     async usageLimited(childId, limits, nowMs) {
-      limiter ??= createRateLimiter({ ...limits, now: () => clock });
+      let limiter = limiters.get(childId);
+      if (!limiter) {
+        limiter = createRateLimiter({ ...limits, now: () => clock });
+        limiters.set(childId, limiter);
+      }
       clock = nowMs;
       return limiter.check(childId) !== null;
     },

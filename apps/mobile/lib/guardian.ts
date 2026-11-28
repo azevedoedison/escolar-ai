@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { TimelineFilters, TimelinePage } from '@tata/shared';
+import type { FamilySettings, TimelineFilters, TimelinePage } from '@tata/shared';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 const KEY = 'tata.guardianModeToken';
@@ -22,7 +22,7 @@ export type GuardianResult<T> =
 export const saveGuardianModeToken = (token: string) => AsyncStorage.setItem(KEY, token);
 export const clearGuardianModeToken = () => AsyncStorage.removeItem(KEY);
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<GuardianResult<T>> {
+async function request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<GuardianResult<T>> {
   const token = (await AsyncStorage.getItem(LOGIN_KEY)) ?? (await AsyncStorage.getItem(KEY));
   if (!token) return { ok: false, expired: true, message: 'Entre de novo para ver o painel.' };
   try {
@@ -65,6 +65,9 @@ export const previewAsChild = (childId: string, message: string, history: Previe
     message,
     history,
   });
+
+export const loadSettings = () => get<{ settings: FamilySettings }>('/guardian/settings');
+export const saveSettings = (settings: FamilySettings) => request<{ settings: FamilySettings }>('PUT', '/guardian/settings', settings);
 
 export const listGuardianChildren = () => get<{ children: GuardianChild[] }>('/guardian/children');
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { signToken } from './auth';
 import type { GuardianStore } from './guardian-store';
-import type { TimelinePage } from '@tata/shared';
+import { DEFAULT_SETTINGS, type FamilySettings, type TimelinePage } from '@tata/shared';
 
 const FAM = '11111111-1111-4111-8111-111111111111';
 const CHILD = '22222222-2222-4222-8222-222222222222';
@@ -27,6 +27,8 @@ function setup(over: Partial<GuardianStore> = {}) {
     listChildren: vi.fn(async () => [{ id: CHILD, nickname: 'Ana', grade: '6º ano', avatar: null }]),
     timeline: vi.fn(async (fam, id) => (fam === FAM && id === CHILD ? page : null)),
     logHistoryView: vi.fn(async () => {}),
+    getSettings: vi.fn(async () => DEFAULT_SETTINGS),
+    saveSettings: vi.fn(async () => {}),
     ...over,
   };
   const verifyGuardian = vi.fn(async (t: string) => SESSIONS[t] ?? null);
@@ -116,5 +118,56 @@ describe('GET /guardian/children/:id/timeline', () => {
     const body = (await res.json()) as TimelinePage;
     expect(body.items[0]!.question).toBe(XSS);
     expect(body.items[0]!.conversationTitle).toBe(XSS);
+  });
+});
+
+describe('configurações da família (M-33)', () => {
+  const put = (app: ReturnType<typeof setup>['app'], body: unknown, token: string | null = 'old') =>
+    app.request('/guardian/settings', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+    });
+  const next: FamilySettings = { strictness: 'strict', homeworkMode: false, dailyLimit: 45 };
+
+  it('sem sessão → 401, sem tocar no banco', async () => {
+    const { app, store } = setup();
+    expect((await get(app, '/guardian/settings', null)).status).toBe(401);
+    expect((await put(app, next, null)).status).toBe(401);
+    expect(store.getSettings).not.toHaveBeenCalled();
+    expect(store.saveSettings).not.toHaveBeenCalled();
+  });
+  it('lê as configurações da família da sessão, sem pedir a senha de novo', async () => {
+    const { app, store } = setup({ getSettings: vi.fn(async () => next) });
+    const res = await get(app, '/guardian/settings', 'old');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ settings: next });
+    expect(store.getSettings).toHaveBeenCalledWith(FAM);
+  });
+  it('grava na família da sessão e responde com o que foi salvo', async () => {
+    const { app, store } = setup();
+    const res = await put(app, next);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ settings: next });
+    expect(store.saveSettings).toHaveBeenCalledWith(FAM, 'g1', next);
+  });
+  it('familyId no corpo é recusado: a família vem só da sessão', async () => {
+    const { app, store } = setup();
+    expect((await put(app, { ...next, familyId: 'outra' })).status).toBe(400);
+    expect(store.saveSettings).not.toHaveBeenCalled();
+  });
+  it('recusa ajuste por categoria, rigor inválido e limite fora de 1 a 200', async () => {
+    const { app, store } = setup();
+    for (const bad of [
+      { ...next, categoryPolicy: { drogas: 'open' } },
+      { ...next, strictness: 'relaxed' },
+      { ...next, dailyLimit: 0 },
+      { ...next, dailyLimit: 500 },
+      { ...next, homeworkMode: 'sim' },
+      null,
+    ]) {
+      expect((await put(app, bad)).status).toBe(400);
+    }
+    expect(store.saveSettings).not.toHaveBeenCalled();
   });
 });

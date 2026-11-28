@@ -7,3 +7,4 @@ export * from './child';
 export * from './pairing';
 export * from './chat';
 export * from './timeline';
+export * from './settings';

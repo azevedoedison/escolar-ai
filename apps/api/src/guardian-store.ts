@@ -2,7 +2,8 @@
 // `verifyGuardianMode`, e o `familyId` vem do banco, nunca do corpo ou da URL.
 
 import type pg from 'pg';
-import type { TimelineDecision, TimelineFilters, TimelineItem, TimelinePage } from '@tata/shared';
+import { DEFAULT_SETTINGS } from '@tata/shared';
+import type { FamilySettings, TimelineDecision, TimelineFilters, TimelineItem, TimelinePage } from '@tata/shared';
 
 export interface GuardianChild {
   id: string;
@@ -19,6 +20,9 @@ export interface GuardianStore {
     childId: string,
     opts: { filters: TimelineFilters; limit: number; cursor: string | null },
   ): Promise<TimelinePage | null>;
+  getSettings(familyId: string): Promise<FamilySettings>;
+  /** Grava as configurações da família e registra na auditoria quem mudou. */
+  saveSettings(familyId: string, guardianId: string, settings: FamilySettings): Promise<void>;
   /** Registra na auditoria da família que o responsável abriu o histórico do filho. */
   logHistoryView(familyId: string, guardianId: string, childId: string): Promise<void>;
 }
@@ -88,6 +92,35 @@ export function createGuardianStore(pool: pg.Pool): GuardianStore {
         `insert into public.audit_log(family_id, actor, action, target) values ($1, $2, 'history_viewed', $3)`,
         [familyId, `guardian:${guardianId}`, childId],
       );
+    },
+    async getSettings(familyId) {
+      const { rows } = await pool.query(
+        `select strictness, homework_mode, daily_limit from public.family_settings where family_id = $1`,
+        [familyId],
+      );
+      const r = rows[0];
+      return r ? { strictness: r.strictness, homeworkMode: r.homework_mode, dailyLimit: r.daily_limit } : DEFAULT_SETTINGS;
+    },
+    async saveSettings(familyId, guardianId, s) {
+      const db = await pool.connect();
+      try {
+        await db.query('begin');
+        await db.query(
+          `insert into public.family_settings(family_id, strictness, homework_mode, daily_limit) values ($1, $2, $3, $4)
+           on conflict (family_id) do update set strictness = $2, homework_mode = $3, daily_limit = $4`,
+          [familyId, s.strictness, s.homeworkMode, s.dailyLimit],
+        );
+        await db.query(
+          `insert into public.audit_log(family_id, actor, action, target) values ($1, $2, 'settings_changed', $3)`,
+          [familyId, `guardian:${guardianId}`, JSON.stringify(s)],
+        );
+        await db.query('commit');
+      } catch (err) {
+        await db.query('rollback').catch(() => undefined);
+        throw err;
+      } finally {
+        db.release();
+      }
     },
     async listChildren(familyId) {
       const { rows } = await pool.query(

@@ -2,7 +2,7 @@
 // vem sempre da sessão: um childId de outra família responde 404, igual a um que não existe.
 
 import { Hono, type Context } from 'hono';
-import { parseTimelineQuery } from '@tata/shared';
+import { parseSettings, parseTimelineQuery } from '@tata/shared';
 import type { AuthStore } from './pairing-store';
 import { isUuid, type GuardianStore } from './guardian-store';
 import type { ChildContext } from './store';
@@ -59,6 +59,22 @@ export function createGuardianRoutes({ store, auth, preview }: GuardianDeps) {
     const g = await guardian(c);
     if (!g) return c.json({ error: 'nao_autorizado' }, 401);
     return c.json({ children: await store.listChildren(g.familyId) });
+  });
+
+  // Configurações da família (M-33): rigor geral, Lição de Casa e limite diário. A família vem da sessão.
+  app.get('/guardian/settings', async (c) => {
+    const g = await guardian(c);
+    if (!g) return c.json({ error: 'nao_autorizado' }, 401);
+    return c.json({ settings: await store.getSettings(g.familyId) });
+  });
+
+  app.put('/guardian/settings', async (c) => {
+    const g = await guardian(c);
+    if (!g) return c.json({ error: 'nao_autorizado' }, 401);
+    const settings = parseSettings(await c.req.json().catch(() => null));
+    if (!settings) return c.json({ error: 'configuracao_invalida' }, 400);
+    await store.saveSettings(g.familyId, g.guardianId, settings);
+    return c.json({ settings });
   });
 
   app.get('/guardian/children/:childId/timeline', async (c) => {

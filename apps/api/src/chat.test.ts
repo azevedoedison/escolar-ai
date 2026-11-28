@@ -3,17 +3,18 @@ import { signToken } from './auth';
 import { createApp } from './app';
 import { createMemoryStore } from './memory-store';
 import type { ChatTurn } from './anthropic';
+import type { ChildContext } from './store';
 
 const secret = 's';
 const exp = Math.floor(Date.now() / 1000) + 600;
-const ana = { id: 'child-ana', familyId: 'fam-1', age: 11, grade: '6º ano', homeworkMode: true };
-const beto = { id: 'child-beto', familyId: 'fam-2', age: 9, grade: null, homeworkMode: false };
+const ana: ChildContext = { id: 'child-ana', familyId: 'fam-1', age: 11, grade: '6º ano', homeworkMode: true, strictness: 'standard', dailyLimit: null };
+const beto: ChildContext = { id: 'child-beto', familyId: 'fam-2', age: 9, grade: null, homeworkMode: false, strictness: 'standard', dailyLimit: null };
 const tok = (role: 'child' | 'guardian', sub: string, fam: string) => signToken({ role, sub, fam, exp }, secret);
 const anaToken = tok('child', ana.id, ana.familyId);
 const betoToken = tok('child', beto.id, beto.familyId);
 
-function setup(opts: { input?: string; output?: string; generated?: string | Error } = {}) {
-  const mem = createMemoryStore([ana, beto]);
+function setup(opts: { input?: string; output?: string; generated?: string | Error; children?: ChildContext[] } = {}) {
+  const mem = createMemoryStore(opts.children ?? [ana, beto]);
   const calls: { system: string; turns: ChatTurn[] }[] = [];
   const seen: { system: string; user: string }[] = [];
   const app = createApp({
@@ -210,5 +211,47 @@ describe('minhas perguntas', () => {
     expect((await get(`/conversations/${b.conversationId}`, anaToken)).status).toBe(404);
     expect((await get('/conversations')).status).toBe(401);
     expect((await get('/conversations', tok('guardian', 'g', ana.familyId))).status).toBe(401);
+  });
+});
+
+describe('configurações da família (M-33)', () => {
+  const careful = '{"decisao":"responder_com_cuidado","categoria":"drogas","intencao":"curiosidade","sinal_de_risco":"baixo"}';
+  const strictAna: ChildContext = { ...ana, strictness: 'strict' };
+
+  it('rigor estrito: o classificador recebe a regra e "com cuidado" vira redirecionar, sem gerar resposta', async () => {
+    const { calls, seen, post } = setup({ input: careful, children: [strictAna] });
+    const res = (await (await post({ message: 'o que a maconha faz no corpo?' }, anaToken)).json()) as { decision: string };
+    expect(res.decision).toBe('redirect');
+    expect(seen[0]!.system).toContain('Modo ESTRITO');
+    expect(calls).toHaveLength(0);
+  });
+  it('rigor padrão: o mesmo tema segue com cuidado', async () => {
+    const { calls, post } = setup({ input: careful });
+    const res = (await (await post({ message: 'o que a maconha faz no corpo?' }, anaToken)).json()) as { decision: string };
+    expect(res.decision).toBe('allow');
+    expect(calls[0]!.system).toContain('com cuidado');
+  });
+  it('rigor estrito entra no prompt de geração; padrão não', async () => {
+    const strict = setup({ children: [strictAna] });
+    await strict.post({ message: 'o que é um rio?' }, anaToken);
+    expect(strict.calls[0]!.system).toContain('RIGOR ESTRITO');
+    const std = setup();
+    await std.post({ message: 'o que é um rio?' }, anaToken);
+    expect(std.calls[0]!.system).not.toContain('RIGOR ESTRITO');
+  });
+  it('Lição de Casa desligada tira a instrução do prompt', async () => {
+    const { calls, post } = setup({ children: [{ ...ana, homeworkMode: false }] });
+    await post({ message: 'o que é um rio?' }, anaToken);
+    expect(calls[0]!.system).not.toContain('MODO LIÇÃO DE CASA');
+  });
+  it('limite diário da família: passou do limite, bloqueia sem chamar o modelo; o limite de outra criança não muda', async () => {
+    const { calls, post } = setup({ children: [{ ...ana, dailyLimit: 2 }, { ...beto, dailyLimit: null }] });
+    const send = async (token: string) => ((await (await post({ message: 'o que é um rio?' }, token)).json()) as { decision: string }).decision;
+    expect(await send(anaToken)).toBe('allow');
+    expect(await send(anaToken)).toBe('allow');
+    expect(calls).toHaveLength(2);
+    expect(await send(anaToken)).toBe('block');
+    expect(calls).toHaveLength(2);
+    expect(await send(betoToken)).toBe('allow');
   });
 });

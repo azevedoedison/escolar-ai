@@ -14,7 +14,7 @@
 - [ ] 2.3 Marcar como visto e resolvido
 
 ## 3. Configurações
-- [ ] 3.1 Rigor (estrito ou padrão), modo Lição de Casa, limite diário, persistidos em `family_settings`
+- [x] 3.1 Rigor (estrito ou padrão), modo Lição de Casa, limite diário, persistidos em `family_settings`
 
 ## 4. Fase 2
 - [ ] 4.1 Botão "isso era para a escola" e fila de revisão (B-05)

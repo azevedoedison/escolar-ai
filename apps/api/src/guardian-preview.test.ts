@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from '@tata/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { createMemoryStore } from './memory-store';
@@ -9,8 +10,8 @@ import type { ChildContext } from './store';
 
 const ANA = '22222222-2222-4222-8222-222222222222';
 const BETO = '33333333-3333-4333-8333-333333333333';
-const ana: ChildContext = { id: ANA, familyId: 'fam-1', age: 11, grade: '6º ano', homeworkMode: true };
-const beto: ChildContext = { id: BETO, familyId: 'fam-2', age: 9, grade: null, homeworkMode: false };
+const ana: ChildContext = { id: ANA, familyId: 'fam-1', age: 11, grade: '6º ano', homeworkMode: true, strictness: 'standard', dailyLimit: null };
+const beto: ChildContext = { id: BETO, familyId: 'fam-2', age: 9, grade: null, homeworkMode: false, strictness: 'standard', dailyLimit: null };
 const SESSION = { guardianId: 'g1', familyId: 'fam-1', reauthUntil: null }; // sessão longa, sem senha recente
 
 function setup(opts: { input?: string; output?: string; generated?: string } = {}) {
@@ -21,6 +22,8 @@ function setup(opts: { input?: string; output?: string; generated?: string } = {
     listChildren: vi.fn(async () => []),
     timeline: vi.fn(async () => ({ items: [], nextCursor: null })),
     logHistoryView: vi.fn(async () => {}),
+    getSettings: vi.fn(async () => DEFAULT_SETTINGS),
+    saveSettings: vi.fn(async () => {}),
   };
   const app = createApp(
     {

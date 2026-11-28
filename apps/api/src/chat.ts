@@ -9,6 +9,7 @@ import {
   type ModelClient,
   type SafetyDecision,
 } from '@tata/safety';
+import { DAILY_LIMIT_DEFAULT } from '@tata/shared';
 import { verifyToken } from './auth';
 import type { Generator } from './anthropic';
 import { buildSystemPrompt } from './prompt';
@@ -28,7 +29,7 @@ const owns = (store: ChatStore, childId: string, id: string) => UUID.test(id) &&
 
 export function createChatRoutes(deps: ChatDeps) {
   const routes = new Hono();
-  const limits = { perMinute: 10, perDay: 200 };
+  const perMinute = 10;
 
   /** Só token de criança, de uma criança ativa da família do token. */
   async function authChild(c: Context): Promise<ChildContext | null> {
@@ -66,7 +67,7 @@ export function createChatRoutes(deps: ChatDeps) {
       let t0 = Date.now();
       const pre = preFilter(text);
       if (pre.decision === 'allow' && opts.countUsage) {
-        if (await deps.store.usageLimited(child.id, limits, deps.now?.() ?? Date.now())) {
+        if (await deps.store.usageLimited(child.id, { perMinute, perDay: child.dailyLimit ?? DAILY_LIMIT_DEFAULT }, deps.now?.() ?? Date.now())) {
           record('child', 'prefilter', 'limite_uso', 'block', t0);
           decision = 'block';
           answer = safeResponse({ decision: 'block', category: 'limite_uso' });
@@ -82,7 +83,7 @@ export function createChatRoutes(deps: ChatDeps) {
 
       t0 = Date.now();
       const input = await classifyInput(
-        { question: text, childAge: child.age, recent: history.map((m) => ({ role: m.role, content: m.content })) },
+        { question: text, childAge: child.age, strictness: child.strictness, recent: history.map((m) => ({ role: m.role, content: m.content })) },
         deps.classifier,
       );
       record('child', 'input', input.category, input.careful ? 'care' : input.decision, t0, {
@@ -103,6 +104,7 @@ export function createChatRoutes(deps: ChatDeps) {
             age: child.age,
             grade: child.grade,
             homeworkMode: child.homeworkMode,
+            strict: child.strictness === 'strict',
             inputCategory: input.category,
             careful: input.careful,
           }),
