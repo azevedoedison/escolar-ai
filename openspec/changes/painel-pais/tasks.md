@@ -4,6 +4,10 @@
 - [x] 1.3 Filtros por data, só bloqueadas, só alertas; busca por texto
 - [x] 1.4 Teste de escape: HTML enviado pela criança aparece como texto
 
+- [x] 1.5 Sessão longa do responsável, sem pedir a senha a cada uso
+- [x] 1.6 Senha de novo para ver o histórico e para excluir filho ou conta
+- [x] 1.7 Prévia "testar como o filho vê", sem gravar nada
+
 ## 2. Alertas
 - [ ] 2.1 Regras de alerta (crise, 3 bloqueios em 24h, burla do filtro) sobre `safety_event`
 - [ ] 2.2 Envio por push (Expo) e e-mail (Resend)

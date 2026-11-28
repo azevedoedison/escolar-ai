@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
+import { signToken } from './auth';
 import type { GuardianStore } from './guardian-store';
 import type { TimelinePage } from '@tata/shared';
 
 const FAM = '11111111-1111-4111-8111-111111111111';
 const CHILD = '22222222-2222-4222-8222-222222222222';
+const OTHER_CHILD = '33333333-3333-4333-8333-333333333333';
 const XSS = '<img src=x onerror=alert(1)>';
 
 const page: TimelinePage = {
@@ -14,15 +16,22 @@ const page: TimelinePage = {
   nextCursor: null,
 };
 
+/** Tokens de teste: `mt` senha confirmada há pouco; `old` sessão longa sem confirmação recente. */
+const SESSIONS: Record<string, { guardianId: string; familyId: string; reauthUntil: string | null }> = {
+  mt: { guardianId: 'g1', familyId: FAM, reauthUntil: '2026-11-28T20:00:00.000Z' },
+  old: { guardianId: 'g1', familyId: FAM, reauthUntil: null },
+};
+
 function setup(over: Partial<GuardianStore> = {}) {
   const store: GuardianStore = {
     listChildren: vi.fn(async () => [{ id: CHILD, nickname: 'Ana', grade: '6º ano', avatar: null }]),
     timeline: vi.fn(async (fam, id) => (fam === FAM && id === CHILD ? page : null)),
+    logHistoryView: vi.fn(async () => {}),
     ...over,
   };
-  const verifyGuardian = vi.fn(async (t: string) => (t === 'mt' ? { guardianId: 'g1', familyId: FAM } : null));
+  const verifyGuardian = vi.fn(async (t: string) => SESSIONS[t] ?? null);
   const app = createApp(undefined, undefined, { store, auth: { verifyGuardian } });
-  return { app, store };
+  return { app, store, verifyGuardian };
 }
 const get = (app: ReturnType<typeof setup>['app'], path: string, token: string | null = 'mt') =>
   app.request(path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -38,15 +47,16 @@ describe('autenticação do painel', () => {
   });
   it('token de criança não abre o painel', async () => {
     const { app } = setup();
-    // o token de chat da criança é assinado e não é uma sessão de modo Responsável
-    expect((await get(app, '/guardian/children', 'a.b')).status).toBe(401);
+    const childToken = signToken({ role: 'child', sub: CHILD, fam: FAM, exp: Math.floor(Date.now() / 1000) + 600 }, 'segredo');
+    expect((await get(app, '/guardian/children', childToken)).status).toBe(401);
   });
 });
 
 describe('GET /guardian/children', () => {
-  it('lista só os filhos da família da sessão', async () => {
+  it('lista os filhos da família da sessão, sem pedir a senha de novo', async () => {
     const { app, store } = setup();
-    const res = await get(app, '/guardian/children');
+    // sessão longa sem confirmação recente: a lista de filhos não é ação sensível
+    const res = await get(app, '/guardian/children', 'old');
     expect(res.status).toBe(200);
     expect((await res.json()).children).toHaveLength(1);
     expect(store.listChildren).toHaveBeenCalledWith(FAM);
@@ -65,9 +75,24 @@ describe('GET /guardian/children/:id/timeline', () => {
       cursor: null,
     });
   });
+  it('ver o histórico sem senha recente → 403 senha_necessaria, sem ler nada', async () => {
+    const { app, store } = setup();
+    const res = await get(app, `/guardian/children/${CHILD}/timeline`, 'old');
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'senha_necessaria' });
+    expect(store.timeline).not.toHaveBeenCalled();
+    expect(store.logHistoryView).not.toHaveBeenCalled();
+  });
+  it('registra na auditoria só quando abre o histórico, não a cada página', async () => {
+    const { app, store } = setup();
+    await get(app, `/guardian/children/${CHILD}/timeline`);
+    expect(store.logHistoryView).toHaveBeenCalledWith(FAM, 'g1', CHILD);
+    await get(app, `/guardian/children/${CHILD}/timeline?cursor=abc`);
+    expect(store.logHistoryView).toHaveBeenCalledTimes(1);
+  });
   it('filho de outra família ou inexistente → 404 igual', async () => {
     const { app } = setup();
-    const other = await get(app, '/guardian/children/33333333-3333-4333-8333-333333333333/timeline');
+    const other = await get(app, `/guardian/children/${OTHER_CHILD}/timeline`);
     const bad = await get(app, '/guardian/children/nao-e-uuid/timeline');
     expect(other.status).toBe(404);
     expect(bad.status).toBe(404);

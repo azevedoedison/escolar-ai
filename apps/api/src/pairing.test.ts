@@ -18,6 +18,7 @@ function fakeStore(over: Partial<AuthStore> = {}): AuthStore {
     guardianModeExit: vi.fn(async () => {}),
     guardianLogin: vi.fn(async () => ({ status: 'ok' as const, token: 'gt', expiresAt: '2026-01-08T00:00:00.000Z' })),
     verifyGuardian: vi.fn(async () => null),
+    guardianReauth: vi.fn(async () => ({ status: 'ok' as const, reauthUntil: '2026-01-01T00:10:00.000Z' })),
     guardianLogout: vi.fn(async () => {}),
     ...over,
   };
@@ -149,5 +150,26 @@ describe('login direto do responsável', () => {
     const res = await post(mk(store), '/guardian/logout', {}, { authorization: 'Bearer gt' });
     expect(res.status).toBe(204);
     expect(store.guardianLogout).toHaveBeenCalledWith('gt');
+  });
+});
+
+describe('senha de novo do responsável', () => {
+  const h = { authorization: 'Bearer gt' };
+  it('senha certa devolve até quando vale', async () => {
+    const store = fakeStore();
+    const res = await post(mk(store), '/guardian/reauth', { password: 'senha' }, h);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ reauthUntil: '2026-01-01T00:10:00.000Z' });
+    expect(store.guardianReauth).toHaveBeenCalledWith('gt', 'senha');
+  });
+  it('sem token → 401, corpo ruim → 400, sem consultar o banco', async () => {
+    const store = fakeStore();
+    expect((await post(mk(store), '/guardian/reauth', { password: 'x' })).status).toBe(401);
+    expect((await post(mk(store), '/guardian/reauth', {}, h)).status).toBe(400);
+    expect(store.guardianReauth).not.toHaveBeenCalled();
+  });
+  it('senha errada → 401, bloqueio → 429', async () => {
+    expect((await post(mk(fakeStore({ guardianReauth: async () => ({ status: 'invalid' }) })), '/guardian/reauth', { password: 'x' }, h)).status).toBe(401);
+    expect((await post(mk(fakeStore({ guardianReauth: async () => ({ status: 'locked' }) })), '/guardian/reauth', { password: 'x' }, h)).status).toBe(429);
   });
 });

@@ -13,21 +13,35 @@ export interface GuardianChild {
   avatar: string | null;
 }
 
-export type GuardianResult<T> = { ok: true; data: T } | { ok: false; expired: boolean; message: string };
+export type GuardianResult<T> =
+  | { ok: true; data: T }
+  /** `expired`: sessão acabou, entrar de novo. `needsPassword`: ação sensível, pedir a senha de novo. */
+  | { ok: false; expired: boolean; needsPassword?: boolean; message: string };
 
 /** Guardado só enquanto o modo Responsável estiver aberto (15 minutos no servidor). */
 export const saveGuardianModeToken = (token: string) => AsyncStorage.setItem(KEY, token);
 export const clearGuardianModeToken = () => AsyncStorage.removeItem(KEY);
 
-async function get<T>(path: string): Promise<GuardianResult<T>> {
+async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<GuardianResult<T>> {
   const token = (await AsyncStorage.getItem(LOGIN_KEY)) ?? (await AsyncStorage.getItem(KEY));
-  if (!token) return { ok: false, expired: true, message: 'Entre no modo Responsável de novo.' };
+  if (!token) return { ok: false, expired: true, message: 'Entre de novo para ver o painel.' };
   try {
-    const res = await fetch(`${BASE}${path}`, { headers: { authorization: `Bearer ${token}` } });
-    if (res.status === 401) {
+    const res = await fetch(`${BASE}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (res.status === 401 && path !== '/guardian/reauth') {
       await clearGuardianModeToken();
       await AsyncStorage.removeItem(LOGIN_KEY);
-      return { ok: false, expired: true, message: 'A sessão do modo Responsável acabou. Entre de novo.' };
+      return { ok: false, expired: true, message: 'A sessão acabou. Entre de novo.' };
+    }
+    if (res.status === 403) {
+      return { ok: false, expired: false, needsPassword: true, message: 'Digite sua senha para continuar.' };
+    }
+    if (res.status === 401 || res.status === 429) {
+      const wrong = res.status === 401;
+      return { ok: false, expired: false, message: wrong ? 'Senha incorreta.' : 'Muitas tentativas. Aguarde um pouco.' };
     }
     if (!res.ok) return { ok: false, expired: false, message: 'Não foi possível carregar. Tente de novo.' };
     return { ok: true, data: (await res.json()) as T };
@@ -35,6 +49,22 @@ async function get<T>(path: string): Promise<GuardianResult<T>> {
     return { ok: false, expired: false, message: 'Sem conexão. Tente de novo.' };
   }
 }
+const get = <T>(path: string) => request<T>('GET', path);
+
+/** Ver o histórico e excluir pedem a senha de novo; a confirmação vale por 10 minutos. */
+export const confirmPassword = (password: string) => request<{ reauthUntil: string }>('POST', '/guardian/reauth', { password });
+
+export interface PreviewTurn {
+  role: 'child' | 'tata';
+  content: string;
+}
+
+/** "Testar como o filho vê": usa as regras do filho, não grava nada no histórico dele. */
+export const previewAsChild = (childId: string, message: string, history: PreviewTurn[]) =>
+  request<{ message: { content: string }; decision: string }>('POST', `/guardian/children/${encodeURIComponent(childId)}/preview`, {
+    message,
+    history,
+  });
 
 export const listGuardianChildren = () => get<{ children: GuardianChild[] }>('/guardian/children');
 

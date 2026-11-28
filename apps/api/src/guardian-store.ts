@@ -19,6 +19,8 @@ export interface GuardianStore {
     childId: string,
     opts: { filters: TimelineFilters; limit: number; cursor: string | null },
   ): Promise<TimelinePage | null>;
+  /** Registra na auditoria da família que o responsável abriu o histórico do filho. */
+  logHistoryView(familyId: string, guardianId: string, childId: string): Promise<void>;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,7 +59,7 @@ with ex as (
     left join lateral (
       select se.decision, se.category from public.safety_event se
        where se.message_id in (q.id, a.id)
-       order by case se.decision when 'crisis' then 3 when 'block' then 2 when 'redirect' then 1 else 0 end desc,
+       order by case se.decision when 'crisis' then 4 when 'block' then 3 when 'redirect' then 2 when 'care' then 1 else 0 end desc,
                 case se.layer when 'input' then 0 when 'output' then 1 else 2 end, se.id
        limit 1
     ) ev on true
@@ -72,7 +74,7 @@ with ex as (
 select * from ex
  where ($2::date is null or created_at >= ($2::date)::timestamp at time zone 'America/Sao_Paulo')
    and ($3::date is null or created_at < (($3::date + 1)::timestamp at time zone 'America/Sao_Paulo'))
-   and (not $4::boolean or decision <> 'allow')
+   and (not $4::boolean or decision in ('redirect', 'block', 'crisis'))
    and (not $5::boolean or alert is not null)
    and ($6::text is null or question ilike $6 or coalesce(answer, '') ilike $6)
    and ($7::text is null or (created_at, id) < ($7::timestamptz, $8::uuid))
@@ -81,6 +83,12 @@ select * from ex
 
 export function createGuardianStore(pool: pg.Pool): GuardianStore {
   return {
+    async logHistoryView(familyId, guardianId, childId) {
+      await pool.query(
+        `insert into public.audit_log(family_id, actor, action, target) values ($1, $2, 'history_viewed', $3)`,
+        [familyId, `guardian:${guardianId}`, childId],
+      );
+    },
     async listChildren(familyId) {
       const { rows } = await pool.query(
         `select id, nickname, grade, avatar from public.child where family_id = $1 and active order by nickname, id`,

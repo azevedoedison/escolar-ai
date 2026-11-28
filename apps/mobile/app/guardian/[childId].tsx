@@ -10,7 +10,7 @@ import {
   type TimelineFilters,
   type TimelineItem,
 } from '@tata/shared';
-import { loadTimeline } from '../../lib/guardian';
+import { confirmPassword, loadTimeline } from '../../lib/guardian';
 
 const ALERT_LABELS = { new: 'Alerta novo', seen: 'Alerta visto', resolved: 'Alerta resolvido' } as const;
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -26,6 +26,9 @@ export default function Timeline() {
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Ver o histórico do chat do filho pede a senha de novo (a sessão em si é longa).
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [password, setPassword] = useState('');
 
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -44,9 +47,11 @@ export default function Timeline() {
       if (id !== run.current) return; // chegou uma busca mais nova
       setLoading(false);
       if (!r.ok) {
-        if (r.expired) return router.replace('/guardian-mode');
+        if (r.expired) return router.replace('/login');
+        if (r.needsPassword) return setNeedsPassword(true);
         return setError(r.message);
       }
+      setNeedsPassword(false);
       setItems((prev) => (cursor ? [...prev, ...r.data.items] : r.data.items));
       setNext(r.data.nextCursor);
     },
@@ -56,6 +61,26 @@ export default function Timeline() {
   useEffect(() => {
     void fetchPage(applied, null);
   }, [applied, fetchPage]);
+
+  async function unlock() {
+    const r = await confirmPassword(password);
+    setPassword('');
+    if (!r.ok) return r.expired ? router.replace('/login') : setError(r.message);
+    setError(null);
+    void fetchPage(applied, null);
+  }
+
+  if (needsPassword) {
+    return (
+      <View style={{ flex: 1, padding: 24, gap: 12, justifyContent: 'center' }}>
+        <Text style={{ fontSize: 24, fontWeight: '600' }}>Confirme sua senha</Text>
+        <Text>Para ver as conversas do seu filho, digite a sua senha de novo. A confirmação vale por 10 minutos.</Text>
+        <TextInput placeholder="Senha" secureTextEntry value={password} onChangeText={setPassword} />
+        {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+        <Button title="Ver conversas" onPress={unlock} />
+      </View>
+    );
+  }
 
   function apply() {
     if ((from && !isIsoDate(from)) || (to && !isIsoDate(to))) return setError('Use datas no formato AAAA-MM-DD.');

@@ -90,6 +90,14 @@ describe('timeline', () => {
     expect(items[2]!.answer).toBe('Isso eu não posso ajudar.');
   });
 
+  it('"responder com cuidado" aparece, mas não conta como bloqueada', async () => {
+    await ask(ana, 14, 'o que é morte?', 'Com cuidado: é o fim da vida.', [{ decision: 'care', category: 'morte_doenca_guerra' }]);
+    const all = (await store.timeline(famA, ana, none))!.items.find((i) => i.question === 'o que é morte?')!;
+    expect(all).toMatchObject({ decision: 'care', category: 'morte_doenca_guerra' });
+    const blocked = (await store.timeline(famA, ana, { ...none, filters: { blocked: true } }))!.items;
+    expect(blocked.map((i) => i.question)).not.toContain('o que é morte?');
+  });
+
   it('bloqueio na resposta da Tatá também destaca a pergunta', async () => {
     await ask(bia, 20, 'conta uma história', 'resposta ruim', [{ decision: 'allow', category: 'nenhuma' }, { decision: 'block', category: 'violencia_armas', layer: 'output' }]);
     const [i] = (await store.timeline(famA, bia, none))!.items;
@@ -120,10 +128,10 @@ describe('timeline', () => {
 
     // 20/11 15:xx UTC = 12:xx em São Paulo, no dia 20
     const day = async (from?: string, to?: string) => (await store.timeline(famA, ana, { ...none, filters: { from, to } }))!.items.length;
-    expect(await day('2026-11-20', '2026-11-20')).toBe(4);
+    expect(await day('2026-11-20', '2026-11-20')).toBe(5);
     expect(await day('2026-11-21')).toBe(0);
     expect(await day(undefined, '2026-11-19')).toBe(0);
-    expect(await day('2026-11-19', '2026-11-21')).toBe(4);
+    expect(await day('2026-11-19', '2026-11-21')).toBe(5);
 
     const found = async (q: string) => (await store.timeline(famA, ana, { ...none, filters: { q } }))!.items.map((i) => i.question);
     expect(await found('DROGA')).toEqual(['como comprar droga?']);

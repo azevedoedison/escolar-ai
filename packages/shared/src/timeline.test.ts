@@ -44,6 +44,7 @@ describe('rótulos', () => {
   });
   it('só destaca o que não foi respondido normalmente', () => {
     expect(isHighlighted('allow')).toBe(false);
+    expect(isHighlighted('care')).toBe(false);
     for (const d of ['redirect', 'block', 'crisis'] as const) expect(isHighlighted(d)).toBe(true);
   });
 });

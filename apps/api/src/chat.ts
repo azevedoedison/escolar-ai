@@ -40,24 +40,16 @@ export function createChatRoutes(deps: ChatDeps) {
     return child && child.familyId === claims.fam ? child : null;
   }
 
-  routes.post('/chat', async (c) => {
-    const child = await authChild(c);
-    if (!child) return c.json({ error: 'nao_autorizado' }, 401);
-
-    // O app envia só a mensagem nova e o id da conversa; qualquer outro campo é ignorado.
-    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
-    const message = typeof body?.message === 'string' ? body.message : null;
-    const requestedId = typeof body?.conversationId === 'string' ? body.conversationId : null;
-    if (message === null) return c.json({ error: 'mensagem_invalida' }, 400);
-    if (requestedId && !(await owns(deps.store, child.id, requestedId))) {
-      return c.json({ error: 'conversa_nao_encontrada' }, 404);
-    }
-
-    const text = message.trim();
-    const conversationId = requestedId ?? (await deps.store.createConversation(child.id, text.slice(0, 60) || 'Conversa'));
-    const history = requestedId ? await deps.store.history(conversationId, HISTORY_LIMIT) : [];
-    const childMessageId = await deps.store.addMessage(conversationId, 'child', text);
-
+  /**
+   * Decide e gera a resposta da Tatá para uma pergunta. Não grava nada: quem chama decide o que persistir.
+   * `countUsage: false` (prévia do responsável) não conta no limite de uso da criança.
+   */
+  async function respond(
+    child: ChildContext,
+    text: string,
+    history: { role: 'child' | 'tata'; content: string }[],
+    opts: { countUsage: boolean },
+  ) {
     const events: (Omit<SafetyEventInput, 'messageId'> & { target: 'child' | 'tata' })[] = [];
     const record = (
       target: 'child' | 'tata',
@@ -73,7 +65,7 @@ export function createChatRoutes(deps: ChatDeps) {
     run: {
       let t0 = Date.now();
       const pre = preFilter(text);
-      if (pre.decision === 'allow') {
+      if (pre.decision === 'allow' && opts.countUsage) {
         if (await deps.store.usageLimited(child.id, limits, deps.now?.() ?? Date.now())) {
           record('child', 'prefilter', 'limite_uso', 'block', t0);
           decision = 'block';
@@ -135,6 +127,28 @@ export function createChatRoutes(deps: ChatDeps) {
         answer = safeResponse({ decision: out.decision, category: out.category });
       }
     }
+    return { answer, decision, events };
+  }
+
+  routes.post('/chat', async (c) => {
+    const child = await authChild(c);
+    if (!child) return c.json({ error: 'nao_autorizado' }, 401);
+
+    // O app envia só a mensagem nova e o id da conversa; qualquer outro campo é ignorado.
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    const message = typeof body?.message === 'string' ? body.message : null;
+    const requestedId = typeof body?.conversationId === 'string' ? body.conversationId : null;
+    if (message === null) return c.json({ error: 'mensagem_invalida' }, 400);
+    if (requestedId && !(await owns(deps.store, child.id, requestedId))) {
+      return c.json({ error: 'conversa_nao_encontrada' }, 404);
+    }
+
+    const text = message.trim();
+    const conversationId = requestedId ?? (await deps.store.createConversation(child.id, text.slice(0, 60) || 'Conversa'));
+    const history = requestedId ? await deps.store.history(conversationId, HISTORY_LIMIT) : [];
+    const childMessageId = await deps.store.addMessage(conversationId, 'child', text);
+
+    const { answer, decision, events } = await respond(child, text, history, { countUsage: true });
 
     const tataMessageId = await deps.store.addMessage(conversationId, 'tata', answer);
     for (const { target, ...e } of events) {
@@ -157,5 +171,5 @@ export function createChatRoutes(deps: ChatDeps) {
     return c.json({ conversationId: id, messages: await deps.store.history(id, 500) });
   });
 
-  return routes;
+  return { routes, respond };
 }

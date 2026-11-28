@@ -1,6 +1,6 @@
 // Contrato e regras de apresentação da linha do tempo do painel dos pais (M-30, M-31).
 
-export type TimelineDecision = 'allow' | 'redirect' | 'block' | 'crisis';
+export type TimelineDecision = 'allow' | 'care' | 'redirect' | 'block' | 'crisis';
 export type AlertStatus = 'new' | 'seen' | 'resolved';
 
 /** Uma pergunta da criança com a resposta da Tatá e a decisão de segurança mais grave do par. */
@@ -106,10 +106,11 @@ export function categoryLabel(category: string): string {
 
 export const DECISION_LABELS: Record<TimelineDecision, string> = {
   allow: 'Respondida',
+  care: 'Respondida com cuidado',
   redirect: 'Redirecionada',
   block: 'Bloqueada',
   crisis: 'Sinal de crise',
 };
 
-/** Itens que pedem atenção dos pais ficam destacados. */
-export const isHighlighted = (d: TimelineDecision) => d !== 'allow';
+/** Itens que pedem atenção dos pais ficam destacados. Respondida com cuidado foi liberada, então não destaca. */
+export const isHighlighted = (d: TimelineDecision) => d !== 'allow' && d !== 'care';

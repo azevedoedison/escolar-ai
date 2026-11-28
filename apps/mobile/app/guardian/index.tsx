@@ -12,7 +12,7 @@ export default function GuardianHome() {
   useEffect(() => {
     void listGuardianChildren().then((r) => {
       if (r.ok) return setChildren(r.data.children);
-      if (r.expired) return router.replace('/guardian-mode');
+      if (r.expired) return router.replace('/login');
       setError(r.message);
     });
   }, [router]);
@@ -23,11 +23,16 @@ export default function GuardianHome() {
       {error ? <Text accessibilityRole="alert">{error}</Text> : null}
       {children?.length === 0 ? <Text>Nenhum filho cadastrado.</Text> : null}
       {children?.map((c) => (
-        <Button
-          key={c.id}
-          title={`Ver conversas de ${c.nickname}`}
-          onPress={() => router.push({ pathname: '/guardian/[childId]', params: { childId: c.id, nickname: c.nickname } })}
-        />
+        <View key={c.id} style={{ gap: 6 }}>
+          <Button
+            title={`Ver conversas de ${c.nickname}`}
+            onPress={() => router.push({ pathname: '/guardian/[childId]', params: { childId: c.id, nickname: c.nickname } })}
+          />
+          <Button
+            title={`Testar como ${c.nickname} vê`}
+            onPress={() => router.push({ pathname: '/guardian/preview', params: { childId: c.id, nickname: c.nickname } })}
+          />
+        </View>
       ))}
       <Button title="Aparelhos conectados" onPress={() => router.push('/devices')} />
     </View>
