@@ -1,3 +1,5 @@
+> Aviso (28/11/2026): a decisão do Edison de 22/11 diz que os pais não ajustam categorias de política. Esta change ficou desatualizada; a entrega de M-33 (TAT-32) tem só o rigor geral estrito/padrão, em `painel-pais`. Confirmar com o Edison antes de implementar ou descartar.
+
 ## Why
 Cada família tem uma tolerância diferente. A política padrão é para 11 anos, e os pais querem ajustá-la.
 

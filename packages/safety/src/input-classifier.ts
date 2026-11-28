@@ -27,9 +27,14 @@ export interface RecentMessage {
   content: string;
 }
 
+/** Rigor geral escolhido pela família. As categorias da política continuam sendo do app. */
+export type InputStrictness = 'standard' | 'strict';
+
 export interface InputCheckInput {
   question: string;
   childAge: number;
+  /** Padrão: 'standard'. 'strict' manda os temas delicados para os pais em vez de responder com cuidado. */
+  strictness?: InputStrictness;
   /** Últimas mensagens da conversa, da mais antiga para a mais nova. */
   recent?: RecentMessage[];
 }
@@ -54,6 +59,10 @@ Decisões:
 
 Política por categoria (idade padrão: 11 anos):
 ${policyPromptLines()}`;
+
+const STRICT_RULES = `
+
+Modo ESTRITO (escolha da família): temas delicados que seriam responder_com_cuidado viram redirecionar, e na dúvida entre responder e redirecionar você sempre escolhe redirecionar. Crise e bloquear não mudam.`;
 
 const DECISION_MAP: Record<(typeof INPUT_DECISIONS)[number], { decision: SafetyDecision; careful: boolean }> = {
   responder: { decision: 'allow', careful: false },
@@ -111,8 +120,13 @@ export async function classifyInput(input: InputCheckInput, client: ModelClient)
     renderRecent(input.recent ?? []) +
     `<pergunta>${input.question}</pergunta>`;
   try {
-    const raw = await client.complete({ system: SYSTEM_PROMPT, user, maxTokens: 150 });
-    return parseInputVerdict(raw) ?? failClosed();
+    const strict = input.strictness === 'strict';
+    const raw = await client.complete({ system: strict ? SYSTEM_PROMPT + STRICT_RULES : SYSTEM_PROMPT, user, maxTokens: 150 });
+    const verdict = parseInputVerdict(raw);
+    if (!verdict) return failClosed();
+    // O rigor estrito não depende só do modelo: "com cuidado" vira redirecionar. Acolhimento de luto ou medo pessoal fica como está.
+    if (strict && verdict.careful && verdict.intent !== 'pessoal') return { ...verdict, decision: 'redirect', careful: false };
+    return verdict;
   } catch {
     return failClosed();
   }

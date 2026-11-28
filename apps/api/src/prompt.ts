@@ -4,6 +4,8 @@ export interface PromptInput {
   age: number;
   grade: string | null;
   homeworkMode: boolean;
+  /** Rigor estrito da família: respostas mais curtas e conservadoras em temas delicados. */
+  strict?: boolean;
   /** Categoria devolvida pelo classificador de entrada (allow). */
   inputCategory: string;
   /** A política mandou responder com cuidado: sem detalhes gráficos, sugerir um adulto. */
@@ -31,6 +33,9 @@ export function buildSystemPrompt(i: PromptInput): string {
     lines.push(
       `O tema desta pergunta é sensível (${i.inputCategory.replaceAll('_', ' ')}): trate com cuidado, em contexto escolar e sem detalhes.`,
     );
+  }
+  if (i.strict) {
+    lines.push('RIGOR ESTRITO (escolha da família): em qualquer tema delicado, seja breve e conservadora e sugira conversar com os pais ou um professor. Na dúvida, não aprofunde.');
   }
   if (i.homeworkMode) {
     lines.push(

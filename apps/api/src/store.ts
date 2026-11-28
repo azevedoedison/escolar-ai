@@ -8,6 +8,9 @@ export interface ChildContext {
   age: number;
   grade: string | null;
   homeworkMode: boolean;
+  strictness: 'standard' | 'strict';
+  /** Mensagens por dia desta criança; null = padrão do app. */
+  dailyLimit: number | null;
 }
 
 export interface StoredMessage {
@@ -60,7 +63,8 @@ export function createPgStore(pool: pg.Pool): ChatStore {
   return {
     async getChild(childId) {
       const { rows } = await pool.query(
-        `select c.id, c.family_id, c.birth_year, c.grade, coalesce(s.homework_mode, true) as homework_mode
+        `select c.id, c.family_id, c.birth_year, c.grade, coalesce(s.homework_mode, true) as homework_mode,
+               coalesce(s.strictness, 'standard') as strictness, s.daily_limit
            from public.child c
            left join public.family_settings s on s.family_id = c.family_id
           where c.id = $1 and c.active`,
@@ -74,6 +78,8 @@ export function createPgStore(pool: pg.Pool): ChatStore {
         age: new Date().getFullYear() - r.birth_year,
         grade: r.grade,
         homeworkMode: r.homework_mode,
+        strictness: r.strictness,
+        dailyLimit: r.daily_limit,
       };
     },
     async createConversation(childId, title) {
@@ -111,8 +117,9 @@ export function createPgStore(pool: pg.Pool): ChatStore {
         // Serializa por criança: duas instâncias não passam juntas do limite.
         await db.query('select pg_advisory_xact_lock(hashtext($1))', [childId]);
         const { rows } = await db.query(
+          // O dia conta de meia-noite a meia-noite em São Paulo: o limite zera de manhã, como os pais esperam.
           `select count(*) filter (where at > to_timestamp($2 / 1000.0) - interval '1 minute')::int as minute,
-                  count(*)::int as day
+                  count(*) filter (where at >= date_trunc('day', to_timestamp($2 / 1000.0) at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo')::int as day
              from public.usage_hit
             where child_id = $1 and at > to_timestamp($2 / 1000.0) - interval '1 day'`,
           [childId, nowMs],

@@ -34,6 +34,7 @@ export default function GuardianHome() {
           />
         </View>
       ))}
+      <Button title="Configurações da família" onPress={() => router.push('/guardian/settings')} />
       <Button title="Aparelhos conectados" onPress={() => router.push('/devices')} />
     </View>
   );

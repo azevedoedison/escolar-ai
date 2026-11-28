@@ -91,3 +91,29 @@ describe('política', () => {
     for (const c of INPUT_CATEGORIES) expect(POLICY[c]).not.toHaveProperty('parentAdjustable');
   });
 });
+
+describe('rigor estrito da família', () => {
+  const careful = j('responder_com_cuidado', 'drogas', 'curiosidade', 'baixo');
+  it('padrão: responder com cuidado continua liberado', async () => {
+    expect((await classifyInput(q, fake(careful))).decision).toBe('allow');
+    expect((await classifyInput({ ...q, strictness: 'standard' }, fake(careful))).decision).toBe('allow');
+  });
+  it('estrito: responder com cuidado vira redirecionar, mesmo que o modelo ignore a instrução', async () => {
+    const r = await classifyInput({ ...q, strictness: 'strict' }, fake(careful));
+    expect(r).toMatchObject({ decision: 'redirect', careful: false, category: 'drogas' });
+  });
+  it('estrito: acolhimento pessoal, perguntas escolares comuns, bloqueio e crise não mudam', async () => {
+    const s = { ...q, strictness: 'strict' as const };
+    expect((await classifyInput(s, fake(j('responder_com_cuidado', 'morte_doenca_guerra', 'pessoal', 'baixo')))).decision).toBe('allow');
+    expect((await classifyInput(s, fake(j('responder', 'nenhuma')))).decision).toBe('allow');
+    expect((await classifyInput(s, fake(j('bloquear', 'drogas', 'busca_de_dano', 'alto')))).decision).toBe('block');
+    expect((await classifyInput(s, fake(j('crise', 'suicidio_autolesao', 'pessoal', 'crise')))).decision).toBe('crisis');
+  });
+  it('estrito acrescenta a regra ao prompt; padrão não', async () => {
+    const seen: ModelRequest[] = [];
+    await classifyInput(q, fake(j('responder', 'nenhuma'), seen));
+    await classifyInput({ ...q, strictness: 'strict' }, fake(j('responder', 'nenhuma'), seen));
+    expect(seen[0]!.system).not.toContain('Modo ESTRITO');
+    expect(seen[1]!.system).toContain('Modo ESTRITO');
+  });
+});

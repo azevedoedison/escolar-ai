@@ -185,3 +185,30 @@ describe('timeline', () => {
     expect(items[0]).toMatchObject({ question: XSS, answer: XSS, conversationTitle: XSS });
   });
 });
+
+describe('configurações da família (M-33)', () => {
+  it('sem alteração, vale o padrão: rigor normal, Lição de Casa ligada, sem limite', async () => {
+    expect(await store.getSettings(famA)).toEqual({ strictness: 'standard', homeworkMode: true, dailyLimit: null });
+  });
+  it('grava só na família da sessão e registra na auditoria', async () => {
+    const guardian = 'g1';
+    await store.saveSettings(famA, guardian, { strictness: 'strict', homeworkMode: false, dailyLimit: 40 });
+    expect(await store.getSettings(famA)).toEqual({ strictness: 'strict', homeworkMode: false, dailyLimit: 40 });
+    expect(await store.getSettings(famB)).toEqual({ strictness: 'standard', homeworkMode: true, dailyLimit: null });
+    const log = await pool.query(`select actor, target from audit_log where family_id = $1 and action = 'settings_changed'`, [famA]);
+    expect(log.rows).toHaveLength(1);
+    expect(log.rows[0].actor).toBe(`guardian:${guardian}`);
+    expect(JSON.parse(log.rows[0].target)).toEqual({ strictness: 'strict', homeworkMode: false, dailyLimit: 40 });
+  });
+  it('voltar para o padrão limpa o limite', async () => {
+    await store.saveSettings(famA, 'g1', { strictness: 'standard', homeworkMode: true, dailyLimit: null });
+    expect(await store.getSettings(famA)).toEqual({ strictness: 'standard', homeworkMode: true, dailyLimit: null });
+  });
+  it('família sem linha de configuração é criada ao salvar', async () => {
+    await pool.query(`delete from family_settings where family_id = $1`, [famB]);
+    expect(await store.getSettings(famB)).toEqual({ strictness: 'standard', homeworkMode: true, dailyLimit: null });
+    await store.saveSettings(famB, 'g2', { strictness: 'strict', homeworkMode: true, dailyLimit: 10 });
+    expect((await store.getSettings(famB)).dailyLimit).toBe(10);
+  });
+});
+

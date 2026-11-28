@@ -79,3 +79,11 @@ O responsável SHALL configurar o rigor (estrito ou padrão), o modo Lição de 
 #### Scenario: Limite diário
 - **WHEN** o responsável define limite diário de 20 perguntas
 - **THEN** a 21ª pergunta do dia recebe a resposta padrão de limite de uso
+
+#### Scenario: Rigor estrito
+- **WHEN** o responsável escolhe rigor estrito e a criança pergunta sobre um tema delicado
+- **THEN** a decisão é redirecionar para os pais ou o professor, em vez de responder com cuidado
+
+#### Scenario: Categorias não são ajustáveis
+- **WHEN** o pedido de configuração traz ajuste por categoria da política
+- **THEN** o pedido é recusado e nada é gravado
