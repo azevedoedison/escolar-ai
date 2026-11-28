@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Sobe tudo para testar no Mac: Supabase local (Docker), API e app web.
+# Só precisa de OPENROUTER_API_KEY no ambiente (sem chave o app sobe, mas o chat não responde).
+# Uso: OPENROUTER_API_KEY=... ./scripts/teste-local.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+command -v docker >/dev/null || { echo "Instale e abra o Docker Desktop antes (https://www.docker.com/products/docker-desktop)." >&2; exit 1; }
+docker info >/dev/null 2>&1 || { echo "O Docker está instalado, mas fechado. Abra o Docker Desktop e tente de novo." >&2; exit 1; }
+
+SB="npx --yes supabase"
+[ -f supabase/config.toml ] || $SB init --force --with-intellij-settings=false --with-vscode-settings=false >/dev/null
+$SB start >/dev/null
+json=$($SB status -o json)
+get() { node -e 'const j=JSON.parse(process.argv[1]);for(const k of process.argv.slice(2)){if(j[k]){console.log(j[k]);process.exit(0)}}process.exit(1)' "$json" "$@"; }
+
+export EXPO_PUBLIC_SUPABASE_URL=$(get API_URL)
+export EXPO_PUBLIC_SUPABASE_ANON_KEY=$(get ANON_KEY PUBLISHABLE_KEY)
+export DATABASE_URL=$(get DB_URL)
+export CHILD_TOKEN_SECRET="${CHILD_TOKEN_SECRET:-$(openssl rand -hex 32)}"
+if [ -z "${OPENROUTER_API_KEY:-}" ]; then
+  echo "Aviso: sem OPENROUTER_API_KEY. Usando chave de mentira: o chat vai mostrar erro, o resto funciona." >&2
+  export OPENROUTER_API_KEY=sem-chave
+fi
+echo "Supabase local pronto. Abra http://localhost:8081 (para parar o banco depois: npx supabase stop)"
+exec ./scripts/dev.sh
