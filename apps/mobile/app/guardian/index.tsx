@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { listGuardianChildren, type GuardianChild } from '../../lib/guardian';
+import { colors } from '../../lib/theme';
+import { Body, Button, Card, ErrorText, Screen, Title } from '../../components/ui';
 
 /** Painel dos pais: escolher o filho para ver a linha do tempo. */
 export default function GuardianHome() {
@@ -18,23 +20,25 @@ export default function GuardianHome() {
   }, [router]);
 
   return (
-    <View style={{ flex: 1, padding: 24, gap: 12 }}>
-      <Text style={{ fontSize: 24, fontWeight: '600' }}>Painel dos pais</Text>
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-      {children?.length === 0 ? <Text>Nenhum filho cadastrado.</Text> : null}
+    <Screen>
+      <Title>👨‍👧 Painel dos pais</Title>
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      {children?.length === 0 ? <Body>Nenhum filho cadastrado.</Body> : null}
       {children?.map((c) => (
-        <View key={c.id} style={{ gap: 6 }}>
+        <Card key={c.id} style={{ gap: 10 }}>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700' }}>{c.avatar ? `${c.avatar} ` : ''}{c.nickname}</Text>
           <Button
             title={`Ver conversas de ${c.nickname}`}
             onPress={() => router.push({ pathname: '/guardian/[childId]', params: { childId: c.id, nickname: c.nickname } })}
           />
           <Button
+            variant="secondary"
             title={`Testar como ${c.nickname} vê`}
             onPress={() => router.push({ pathname: '/guardian/preview', params: { childId: c.id, nickname: c.nickname } })}
           />
-        </View>
+        </Card>
       ))}
-      <Button title="Aparelhos conectados" onPress={() => router.push('/devices')} />
-    </View>
+      <Button variant="secondary" title="Aparelhos conectados" onPress={() => router.push('/devices')} />
+    </Screen>
   );
 }

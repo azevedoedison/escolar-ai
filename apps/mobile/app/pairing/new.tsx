@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { createPairingCode } from '../../lib/pairing';
+import { colors } from '../../lib/theme';
+import { Body, Button, ErrorText, Screen, Title } from '../../components/ui';
 
 /** Tela do responsável: mostra o código de 6 dígitos (vale 10 minutos, uso único). */
 export default function NewPairing() {
@@ -20,12 +22,12 @@ export default function NewPairing() {
   }, [childId]);
 
   return (
-    <View style={{ flex: 1, padding: 24, gap: 12, justifyContent: 'center' }}>
-      <Text style={{ fontSize: 24, fontWeight: '600' }}>Parear aparelho</Text>
-      <Text>No aparelho da criança, abra o app e digite este código. Ele vale por 10 minutos e só pode ser usado uma vez.</Text>
-      {code ? <Text style={{ fontSize: 40, letterSpacing: 8 }} accessibilityLabel={`Código ${code.split('').join(' ')}`}>{code}</Text> : null}
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+    <Screen center>
+      <Title>🔗 Parear aparelho</Title>
+      <Body>No aparelho da criança, abra o app e digite este código. Ele vale por 10 minutos e só pode ser usado uma vez.</Body>
+      {code ? <Text style={{ fontSize: 40, letterSpacing: 8, fontWeight: '700', color: colors.text, textAlign: 'center', paddingVertical: 12 }} accessibilityLabel={`Código ${code.split('').join(' ')}`}>{code}</Text> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       <Button title="Gerar novo código" onPress={generate} />
-    </View>
+    </Screen>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, FlatList, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Switch, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   DECISION_LABELS,
@@ -11,6 +11,8 @@ import {
   type TimelineItem,
 } from '@tata/shared';
 import { confirmPassword, loadTimeline } from '../../lib/guardian';
+import { colors } from '../../lib/theme';
+import { Body, Button, Card, ErrorText, Input, Screen, Title } from '../../components/ui';
 
 const ALERT_LABELS = { new: 'Alerta novo', seen: 'Alerta visto', resolved: 'Alerta resolvido' } as const;
 const fmt = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -72,13 +74,13 @@ export default function Timeline() {
 
   if (needsPassword) {
     return (
-      <View style={{ flex: 1, padding: 24, gap: 12, justifyContent: 'center' }}>
-        <Text style={{ fontSize: 24, fontWeight: '600' }}>Confirme sua senha</Text>
-        <Text>Para ver as conversas do seu filho, digite a sua senha de novo. A confirmação vale por 10 minutos.</Text>
-        <TextInput placeholder="Senha" secureTextEntry value={password} onChangeText={setPassword} />
-        {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+      <Screen center>
+        <Title>🔒 Confirme sua senha</Title>
+        <Body>Para ver as conversas do seu filho, digite a sua senha de novo. A confirmação vale por 10 minutos.</Body>
+        <Input placeholder="Senha" secureTextEntry value={password} onChangeText={setPassword} />
+        {error ? <ErrorText>{error}</ErrorText> : null}
         <Button title="Ver conversas" onPress={unlock} />
-      </View>
+      </Screen>
     );
   }
 
@@ -90,50 +92,41 @@ export default function Timeline() {
 
   return (
     <FlatList
-      style={{ flex: 1 }}
-      contentContainerStyle={{ padding: 24, gap: 12 }}
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      contentContainerStyle={{ padding: 24, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' }}
       data={items}
       keyExtractor={(i) => i.id}
       onEndReached={() => next && !loading && void fetchPage(applied, next)}
       ListHeaderComponent={
         <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: 24, fontWeight: '600' }}>Conversas{nickname ? ` de ${plainText(nickname)}` : ''}</Text>
-          <TextInput placeholder="Buscar no texto" value={q} onChangeText={setQ} maxLength={100} />
-          <TextInput placeholder="De (AAAA-MM-DD)" value={from} onChangeText={setFrom} autoCapitalize="none" />
-          <TextInput placeholder="Até (AAAA-MM-DD)" value={to} onChangeText={setTo} autoCapitalize="none" />
+          <Title>💬 Conversas{nickname ? ` de ${plainText(nickname)}` : ''}</Title>
+          <Input placeholder="Buscar no texto" value={q} onChangeText={setQ} maxLength={100} />
+          <Input placeholder="De (AAAA-MM-DD)" value={from} onChangeText={setFrom} autoCapitalize="none" />
+          <Input placeholder="Até (AAAA-MM-DD)" value={to} onChangeText={setTo} autoCapitalize="none" />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Switch value={blocked} onValueChange={setBlocked} accessibilityLabel="Só bloqueadas" />
-            <Text>Só bloqueadas</Text>
+            <Switch value={blocked} onValueChange={setBlocked} accessibilityLabel="Só bloqueadas" trackColor={{ true: colors.purple, false: colors.cardBorder }} thumbColor="#fff" />
+            <Text style={{ color: colors.text }}>Só bloqueadas</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Switch value={alerts} onValueChange={setAlerts} accessibilityLabel="Só alertas" />
-            <Text>Só alertas</Text>
+            <Switch value={alerts} onValueChange={setAlerts} accessibilityLabel="Só alertas" trackColor={{ true: colors.purple, false: colors.cardBorder }} thumbColor="#fff" />
+            <Text style={{ color: colors.text }}>Só alertas</Text>
           </View>
           <Button title="Filtrar" onPress={apply} />
-          {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+          {error ? <ErrorText>{error}</ErrorText> : null}
         </View>
       }
-      ListEmptyComponent={<Text>{loading ? '' : 'Nenhuma conversa encontrada.'}</Text>}
-      ListFooterComponent={<>{loading ? <ActivityIndicator /> : null}</>}
+      ListEmptyComponent={<Body>{loading ? '' : 'Nenhuma conversa encontrada.'}</Body>}
+      ListFooterComponent={<>{loading ? <ActivityIndicator color={colors.purple} /> : null}</>}
       renderItem={({ item }) => (
-        <View
-          style={{
-            padding: 12,
-            gap: 4,
-            borderRadius: 8,
-            borderWidth: 1,
-            borderColor: isHighlighted(item.decision) ? '#c0392b' : '#ddd',
-            backgroundColor: isHighlighted(item.decision) ? '#fdecea' : '#fff',
-          }}
-        >
-          <Text style={{ fontSize: 12, color: '#555' }}>{fmt(item.createdAt)}</Text>
-          <Text style={{ fontWeight: '600' }}>{plainText(item.question)}</Text>
-          <Text>{item.answer === null ? 'Sem resposta.' : plainText(item.answer)}</Text>
-          <Text style={{ fontSize: 12 }}>
+        <Card danger={isHighlighted(item.decision)}>
+          <Text style={{ fontSize: 12, color: colors.muted }}>{fmt(item.createdAt)}</Text>
+          <Text style={{ fontWeight: '700', color: colors.text, fontSize: 16 }}>{plainText(item.question)}</Text>
+          <Text style={{ color: colors.muted, lineHeight: 21 }}>{item.answer === null ? 'Sem resposta.' : plainText(item.answer)}</Text>
+          <Text style={{ fontSize: 12, color: isHighlighted(item.decision) ? colors.danger : colors.muted }}>
             {DECISION_LABELS[item.decision]} · {categoryLabel(item.category)}
             {item.alert ? ` · ${ALERT_LABELS[item.alert]}` : ''}
           </Text>
-        </View>
+        </Card>
       )}
     />
   );

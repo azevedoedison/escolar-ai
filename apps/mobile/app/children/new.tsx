@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Button, Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AVATARS, validateChild, type ChildErrors } from '@tata/shared';
 import { createChild } from '../../lib/children';
+import { Button, ErrorText, FieldError, Input, Screen, Title } from '../../components/ui';
 
 export default function NewChild() {
   const router = useRouter();
@@ -25,22 +26,22 @@ export default function NewChild() {
   }
 
   return (
-    <View style={{ flex: 1, padding: 24, gap: 12, justifyContent: 'center' }}>
-      <Text style={{ fontSize: 24, fontWeight: '600' }}>Cadastrar filho(a)</Text>
-      <TextInput placeholder="Apelido" value={nickname} onChangeText={setNickname} />
-      {errors.nickname ? <Text>{errors.nickname}</Text> : null}
-      <TextInput placeholder="Ano de nascimento" keyboardType="number-pad" value={birthYear} onChangeText={setBirthYear} />
-      {errors.birthYear ? <Text>{errors.birthYear}</Text> : null}
-      <TextInput placeholder="Série (opcional)" value={grade} onChangeText={setGrade} />
+    <Screen center>
+      <Title>🧒 Cadastrar filho(a)</Title>
+      <Input placeholder="Apelido" value={nickname} onChangeText={setNickname} />
+      {errors.nickname ? <FieldError>{errors.nickname}</FieldError> : null}
+      <Input placeholder="Ano de nascimento" keyboardType="number-pad" value={birthYear} onChangeText={setBirthYear} />
+      {errors.birthYear ? <FieldError>{errors.birthYear}</FieldError> : null}
+      <Input placeholder="Série (opcional)" value={grade} onChangeText={setGrade} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {AVATARS.map((a) => (
-          <Button key={a} title={a === avatar ? `✓ ${a}` : a} onPress={() => setAvatar(a)} />
+          <Button key={a} variant={a === avatar ? 'primary' : 'secondary'} title={a === avatar ? `✓ ${a}` : a} onPress={() => setAvatar(a)} />
         ))}
       </View>
-      <TextInput placeholder="PIN (4 a 6 números)" secureTextEntry keyboardType="number-pad" maxLength={6} value={pin} onChangeText={setPin} />
-      {errors.pin ? <Text>{errors.pin}</Text> : null}
-      {message ? <Text accessibilityRole="alert">{message}</Text> : null}
+      <Input placeholder="PIN (4 a 6 números)" secureTextEntry keyboardType="number-pad" maxLength={6} value={pin} onChangeText={setPin} />
+      {errors.pin ? <FieldError>{errors.pin}</FieldError> : null}
+      {message ? <ErrorText>{message}</ErrorText> : null}
       <Button title="Salvar" onPress={submit} />
-    </View>
+    </Screen>
   );
 }

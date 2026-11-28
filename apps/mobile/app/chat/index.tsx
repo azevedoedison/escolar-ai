@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Link, useLocalSearchParams } from 'expo-router';
 import { SUPERVISION_NOTICE, isTypingDone, revealLength, suggestedQuestions, type ChatMessage } from '@tata/shared';
 import { getChildSession } from '../../lib/child-session';
 import { loadConversation, sendMessage } from '../../lib/chat';
+import { colors, gradient, radius } from '../../lib/theme';
+import { Button, Input, Screen, linkStyle } from '../../components/ui';
 
 const FALLBACK = 'Não consegui responder agora. Pode tentar de novo daqui a pouco?';
 
@@ -15,7 +18,7 @@ function TypedText({ text, animate }: { text: string; animate: boolean }) {
     const t = setTimeout(() => setStep((s) => s + 1), 30);
     return () => clearTimeout(t);
   }, [animate, text, step]);
-  return <Text>{text.slice(0, revealLength(text, step))}</Text>;
+  return <Text style={{ color: colors.text, fontSize: 16, lineHeight: 23 }}>{text.slice(0, revealLength(text, step))}</Text>;
 }
 
 export default function Chat() {
@@ -50,17 +53,27 @@ export default function Chat() {
   }
 
   return (
-    <View style={{ flex: 1, padding: 16, gap: 8 }}>
-      <Text accessibilityRole="text" style={{ backgroundColor: '#fff3cd', padding: 8, borderRadius: 8 }}>
+    <Screen>
+      <Text accessibilityRole="text" style={{ backgroundColor: colors.warnBg, color: colors.warnText, padding: 10, borderRadius: radius.sm, fontSize: 14 }}>
         {SUPERVISION_NOTICE}
       </Text>
-      <Link href="/chat/questions">Minhas perguntas</Link>
+      <Link href="/chat/questions" style={linkStyle}>
+        💭 Minhas perguntas
+      </Link>
       {messages.length === 0 ? (
         <View style={{ gap: 8 }}>
-          <Text>Oi! Sobre o que você quer conversar?</Text>
+          <Text style={{ fontSize: 56, textAlign: 'center' }}>🤖</Text>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700', textAlign: 'center', marginBottom: 6 }}>
+            Oi! Sobre o que você quer conversar?
+          </Text>
           {suggestedQuestions(age).map((q) => (
-            <Pressable key={q} accessibilityRole="button" onPress={() => void send(q)} style={{ padding: 10, borderWidth: 1, borderRadius: 8 }}>
-              <Text>{q}</Text>
+            <Pressable
+              key={q}
+              accessibilityRole="button"
+              onPress={() => void send(q)}
+              style={{ padding: 12, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.card, borderRadius: radius.md }}
+            >
+              <Text style={{ color: colors.text }}>{q}</Text>
             </Pressable>
           ))}
         </View>
@@ -70,16 +83,39 @@ export default function Chat() {
         data={messages}
         keyExtractor={(m) => m.id}
         renderItem={({ item }) => (
-          <View style={{ alignSelf: item.role === 'child' ? 'flex-end' : 'flex-start', maxWidth: '85%', padding: 10, marginVertical: 4, borderRadius: 12, backgroundColor: item.role === 'child' ? '#dbeafe' : '#f1f5f9' }}>
-            {item.role === 'tata' ? <TypedText text={item.content} animate={item.id === typingId} /> : <Text>{item.content}</Text>}
-          </View>
+          item.role === 'child' ? (
+            <LinearGradient
+              colors={gradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ alignSelf: 'flex-end', maxWidth: '85%', paddingVertical: 10, paddingHorizontal: 14, marginVertical: 4, borderRadius: radius.lg }}
+            >
+              <Text style={{ color: '#fff', fontSize: 16, lineHeight: 23 }}>{item.content}</Text>
+            </LinearGradient>
+          ) : (
+            <View
+              style={{
+                alignSelf: 'flex-start',
+                maxWidth: '85%',
+                paddingVertical: 10,
+                paddingHorizontal: 14,
+                marginVertical: 4,
+                borderRadius: radius.lg,
+                backgroundColor: colors.card,
+                borderWidth: 1,
+                borderColor: colors.cardBorder,
+              }}
+            >
+              <TypedText text={item.content} animate={item.id === typingId} />
+            </View>
+          )
         )}
-        ListFooterComponent={waiting ? <ActivityIndicator accessibilityLabel="A Tatá está escrevendo" /> : undefined}
+        ListFooterComponent={waiting ? <ActivityIndicator color={colors.purple} accessibilityLabel="A Tatá está escrevendo" /> : undefined}
       />
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        <TextInput style={{ flex: 1, borderWidth: 1, borderRadius: 8, padding: 8 }} placeholder="Escreva sua pergunta" value={text} onChangeText={setText} onSubmitEditing={() => void send(text)} />
+        <Input style={{ flex: 1 }} placeholder="Escreva sua pergunta" value={text} onChangeText={setText} onSubmitEditing={() => void send(text)} />
         <Button title="Enviar" onPress={() => void send(text)} disabled={waiting} />
       </View>
-    </View>
+    </Screen>
   );
 }
