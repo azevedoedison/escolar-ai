@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { isPairingCode, parseChildLogin, PLATFORMS, type Platform } from '@tata/shared';
 import { signToken } from './auth';
 import { createChatRoutes, type ChatDeps } from './chat';
+import { createGuardianRoutes, type GuardianDeps } from './guardian';
 import type { GoogleAuth } from './google';
 import type { AuthStore, Status } from './pairing-store';
 
@@ -137,6 +138,17 @@ export function createAuthRoutes({ store, tokenSecret, google = null, now = Date
     return c.json({ token: r.token, expiresAt: r.expiresAt });
   });
 
+  // Senha de novo, para ações sensíveis (ver o histórico do filho). Vale por 10 minutos.
+  app.post('/guardian/reauth', async (c) => {
+    const token = bearer(c);
+    const b = (await json(c)) as { password?: unknown } | null;
+    if (!token) return fail(c, 'unauthorized');
+    if (!b || typeof b.password !== 'string') return fail(c, 'bad_request');
+    const r = await store.guardianReauth(token, b.password);
+    if (r.status !== 'ok') return fail(c, r.status);
+    return c.json({ reauthUntil: r.reauthUntil });
+  });
+
   app.post('/guardian/logout', async (c) => {
     const token = bearer(c);
     if (token) await store.guardianLogout(token);
@@ -152,11 +164,14 @@ export function createAuthRoutes({ store, tokenSecret, google = null, now = Date
   return app;
 }
 
-export function createApp(chat?: ChatDeps, auth?: AuthDeps) {
+export function createApp(chat?: ChatDeps, auth?: AuthDeps, guardian?: Omit<GuardianDeps, 'preview'>) {
   const app = new Hono();
   app.get('/health', (c) => c.json({ status: 'ok' }));
-  if (chat) app.route('/', createChatRoutes(chat));
+  const chatApi = chat ? createChatRoutes(chat) : null;
+  if (chatApi) app.route('/', chatApi.routes);
   if (auth) app.route('/', createAuthRoutes(auth));
+  // A prévia "testar como o filho vê" usa as mesmas regras do chat, mas não grava nada.
+  if (guardian) app.route('/', createGuardianRoutes({ ...guardian, preview: chat && chatApi ? { getChild: (id) => chat.store.getChild(id), respond: chatApi.respond } : undefined }));
   return app;
 }
 

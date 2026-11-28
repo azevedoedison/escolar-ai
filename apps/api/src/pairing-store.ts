@@ -14,7 +14,10 @@ export interface AuthStore {
   /** Login direto do responsável (e-mail e senha), sem aparelho da criança. */
   guardianLogin(email: string, password: string): Promise<{ status: Status; token?: string; expiresAt?: string }>;
   /** Responsável por login direto OU por modo Responsável: o painel aceita os dois. */
-  verifyGuardian(token: string): Promise<{ guardianId: string; familyId: string } | null>;
+  /** `reauthUntil` não nulo = a senha foi confirmada há pouco (ações sensíveis liberadas). */
+  verifyGuardian(token: string): Promise<{ guardianId: string; familyId: string; reauthUntil: string | null } | null>;
+  /** Digitar a senha de novo na sessão do login direto. */
+  guardianReauth(token: string, password: string): Promise<{ status: Status; reauthUntil?: string }>;
   guardianLogout(token: string): Promise<void>;
 }
 
@@ -59,7 +62,11 @@ export function createPairingStore(pool: pg.Pool): AuthStore {
     },
     async verifyGuardian(token) {
       const [r] = await q('select * from public.verify_guardian($1)', [token]);
-      return r ? { guardianId: r.guardian_id, familyId: r.family_id } : null;
+      return r ? { guardianId: r.guardian_id, familyId: r.family_id, reauthUntil: iso(r.reauth_until) ?? null } : null;
+    },
+    async guardianReauth(token, password) {
+      const [r] = await q('select * from public.guardian_reauth($1,$2)', [token, password]);
+      return { status: r.status, reauthUntil: iso(r.reauth_until) };
     },
     async guardianLogout(token) {
       await q('select public.guardian_logout($1)', [token]);

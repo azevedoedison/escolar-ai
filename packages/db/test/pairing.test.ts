@@ -222,6 +222,46 @@ describe('login direto do responsável', () => {
     expect((await lg('fantasma@exemplo.com', 'x')).status).toBe('locked');
   });
 
+  it('sessão dura 90 dias, se renova quando faltam menos de 60 e vale como senha recém-confirmada', async () => {
+    const ok = await lg('resp.a@exemplo.com', 'senhaDoPai123');
+    const days = async () => Number((await db.admin.query(`select extract(epoch from (expires_at - now())) / 86400 as d from guardian_session where token_hash = public._sha256($1)`, [ok.token])).rows[0].d);
+    expect(await days()).toBeGreaterThan(89);
+    const v = (await db.admin.query(`select * from public.verify_guardian($1)`, [ok.token])).rows[0];
+    expect(v.reauth_until).not.toBeNull(); // acabou de digitar a senha
+    await db.admin.query(`update guardian_session set expires_at = now() + interval '10 days' where token_hash = public._sha256($1)`, [ok.token]);
+    await db.admin.query(`select * from public.verify_guardian($1)`, [ok.token]);
+    expect(await days()).toBeGreaterThan(89); // usar a sessão a renovou
+    // sessão com mais de 60 dias sobrando não é reescrita
+    await db.admin.query(`update guardian_session set expires_at = now() + interval '75 days' where token_hash = public._sha256($1)`, [ok.token]);
+    await db.admin.query(`select * from public.verify_guardian($1)`, [ok.token]);
+    expect(await days()).toBeLessThan(76);
+  });
+
+  it('senha de novo: vale por 10 minutos, errada não vale e conta nas tentativas', async () => {
+    const ok = await lg('resp.a@exemplo.com', 'senhaDoPai123');
+    const until = async () => (await db.admin.query(`select reauth_until from public.verify_guardian($1)`, [ok.token])).rows[0].reauth_until;
+    const re = async (p: string) => (await db.admin.query(`select * from public.guardian_reauth($1,$2)`, [ok.token, p])).rows[0];
+    await db.admin.query(`update guardian_session set reauth_at = now() - interval '11 minutes' where token_hash = public._sha256($1)`, [ok.token]);
+    expect(await until()).toBeNull(); // venceu: precisa pedir a senha
+    expect((await re('errada')).status).toBe('invalid');
+    expect(await until()).toBeNull();
+    const good = await re('senhaDoPai123');
+    expect(good.status).toBe('ok');
+    expect(await until()).not.toBeNull();
+    expect((await db.admin.query(`select * from public.guardian_reauth('lixo','senhaDoPai123')`)).rows[0].status).toBe('unauthorized');
+    for (let i = 0; i < 5; i++) await re('x');
+    expect((await re('senhaDoPai123')).status).toBe('locked');
+  });
+
+  it('senha de novo não vale para sessão de outra pessoa nem para o modo Responsável', async () => {
+    const d = await pairedDevice();
+    const s = (await login(d.device_token, null, '123456')).session_token;
+    const m = (await db.admin.query(`select * from public.guardian_mode_enter($1,'resp.a@exemplo.com','senhaDoPai123')`, [s])).rows[0];
+    expect((await db.admin.query(`select * from public.guardian_reauth($1,'senhaDoPai123')`, [m.mode_token])).rows[0].status).toBe('unauthorized');
+    // o modo Responsável já vale como senha recém-digitada enquanto durar
+    expect((await db.admin.query(`select reauth_until from public.verify_guardian($1)`, [m.mode_token])).rows[0].reauth_until).not.toBeNull();
+  });
+
   it('o token do modo Responsável também passa por verify_guardian', async () => {
     const d = await pairedDevice();
     const s = (await login(d.device_token, null, '123456')).session_token;

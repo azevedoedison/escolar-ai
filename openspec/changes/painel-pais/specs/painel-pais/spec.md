@@ -16,6 +16,28 @@ O responsável SHALL ver, para cada filho da própria família, as perguntas e r
 - **WHEN** o responsável pede o histórico de um filho de outra família
 - **THEN** a resposta é 404 e nenhum dado é retornado
 
+### Requirement: Senha de novo para ver o histórico
+O responsável SHALL confirmar a senha de novo para ver o histórico do chat de um filho. A confirmação SHALL valer por 10 minutos. O acesso SHALL ser registrado na auditoria da família.
+
+#### Scenario: Sem confirmação recente
+- **WHEN** o responsável abre o histórico e a senha não foi confirmada nos últimos 10 minutos
+- **THEN** nenhum dado é retornado e o app pede a senha
+
+#### Scenario: Senha errada repetida
+- **WHEN** ocorrem 5 senhas erradas em 5 minutos
+- **THEN** a confirmação é bloqueada por 15 minutos, mesmo com a senha certa
+
+### Requirement: Testar como o filho vê
+O responsável SHALL poder fazer perguntas de teste com as regras do perfil do filho. O teste SHALL NOT aparecer no histórico do filho, gerar alerta nem contar no limite de uso. O responsável SHALL NOT ter chat de uso livre.
+
+#### Scenario: Pergunta de teste
+- **WHEN** o responsável envia uma pergunta de teste
+- **THEN** a resposta segue as regras do filho e nada é gravado
+
+#### Scenario: Pergunta bloqueada no teste
+- **WHEN** a pergunta de teste seria bloqueada para o filho
+- **THEN** a prévia mostra a resposta segura e nenhum alerta é criado
+
 ### Requirement: Conteúdo exibido como texto
 O painel SHALL renderizar perguntas e respostas como texto puro. HTML ou script enviado pela criança SHALL NOT ser executado.
 

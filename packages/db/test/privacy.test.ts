@@ -42,7 +42,7 @@ const convs = async (k: 'A' | 'B') => Number((await q(`select count(*) from conv
 
 beforeAll(async () => {
   db = await createTestDb();
-  await q(`insert into auth.users(id, email) values ($1,'a@exemplo.com'), ($2,'b@exemplo.com')`, [uA, uB]);
+  await q(`insert into auth.users(id, email, encrypted_password) values ($1,'a@exemplo.com', crypt('senhaA123', gen_salt('bf'))), ($2,'b@exemplo.com', crypt('senhaB123', gen_salt('bf')))`, [uA, uB]);
   for (const [k, u] of [['A', uA], ['B', uB]] as const) {
     fam[k] = (await asUserCommit(u, (c) => c.query(`select public.register_guardian($1, true, 'v1') as id`, [`Resp ${k}`]))).rows[0].id;
     child[k] = (await asUserCommit(u, (c) => c.query(`select public.create_child('Filho',$1,'6º ano','raposa','1234') as id`, [year - 11]))).rows[0].id;
@@ -198,7 +198,7 @@ describe('direitos do titular', () => {
   });
 
   it('excluir conta exige confirmação', async () => {
-    await expect(asUserCommit(uA, (c) => c.query(`select public.delete_account(false)`))).rejects.toThrow(/confirmation_required/);
+    await expect(asUserCommit(uA, (c) => c.query(`select public.delete_account(false, 'senhaA123')`))).rejects.toThrow(/confirmation_required/);
     expect(await count('family', `id = '${fam.A}'`)).toBe(1);
   });
 
@@ -217,8 +217,8 @@ describe('direitos do titular', () => {
     const sib = (await asUserCommit(uA, (c) => c.query(`select public.create_child('Irmão',$1,'3º ano','gato','4321') as id`, [year - 9]))).rows[0].id;
     await fullChild('A', child.A);
     await q(`insert into conversation(child_id, title) values ($1,'do irmão')`, [sib]);
-    await expect(asUserCommit(uA, (c) => c.query(`select public.delete_child($1, false)`, [child.A]))).rejects.toThrow(/confirmation_required/);
-    await asUserCommit(uA, (c) => c.query(`select public.delete_child($1, true)`, [child.A]));
+    await expect(asUserCommit(uA, (c) => c.query(`select public.delete_child($1, false, 'senhaA123')`, [child.A]))).rejects.toThrow(/confirmation_required/);
+    await asUserCommit(uA, (c) => c.query(`select public.delete_child($1, true, 'senhaA123')`, [child.A]));
     expect(await count('child', `id = '${child.A}'`)).toBe(0);
     expect(await childRows(child.A)).toEqual([0, 0, 0, 0, 0]);
     expect(await count('message', `conversation_id not in (select id from conversation)`)).toBe(0);
@@ -229,18 +229,33 @@ describe('direitos do titular', () => {
     expect(await count('conversation', `child_id = '${sib}'`)).toBe(1);
     expect(await count('audit_log', `family_id = '${fam.A}' and action = 'child_deleted' and target = '${child.A}'`)).toBe(1);
     // a outra família não é tocada e não se apaga filho alheio
-    await expect(asUserCommit(uA, (c) => c.query(`select public.delete_child($1, true)`, [child.B]))).rejects.toThrow(/child_not_found/);
+    await expect(asUserCommit(uA, (c) => c.query(`select public.delete_child($1, true, 'senhaA123')`, [child.B]))).rejects.toThrow(/child_not_found/);
     expect(await count('child', `id = '${child.B}'`)).toBe(1);
-    await asUserCommit(uA, (c) => c.query(`select public.delete_child($1, true)`, [sib]));
+    await asUserCommit(uA, (c) => c.query(`select public.delete_child($1, true, 'senhaA123')`, [sib]));
   });
 
   it('excluir conta exige confirmação', async () => {
-    await expect(asUserCommit(uA, (c) => c.query(`select public.delete_account(false)`))).rejects.toThrow(/confirmation_required/);
+    await expect(asUserCommit(uA, (c) => c.query(`select public.delete_account(false, 'senhaA123')`))).rejects.toThrow(/confirmation_required/);
     expect(await count('family', `id = '${fam.A}'`)).toBe(1);
   });
 
+  it('excluir filho e conta pedem a senha de novo; senha errada não apaga e conta nas tentativas', async () => {
+    const del = async (sql: string, args: unknown[]) => (await asUserCommit(uB, (c) => c.query(`select ${sql} as r`, args))).rows[0].r;
+    expect(await del(`public.delete_account(true, 'errada')`, [])).toBe('invalid_password');
+    expect(await del(`public.delete_account(true, null)`, [])).toBe('invalid_password');
+    expect(await del(`public.delete_child($1, true, 'errada')`, [child.B])).toBe('invalid_password');
+    // senha de outro responsável também não vale
+    expect(await del(`public.delete_child($1, true, 'senhaA123')`, [child.B])).toBe('invalid_password');
+    expect(await count('child', `id = '${child.B}'`)).toBe(1);
+    // 5ª falha: bloqueia, e a senha certa não destrava
+    expect(await del(`public.delete_child($1, true, 'errada')`, [child.B])).toBe('invalid_password');
+    expect(await del(`public.delete_child($1, true, 'senhaB123')`, [child.B])).toBe('locked');
+    expect(await count('child', `id = '${child.B}'`)).toBe(1);
+    await q(`delete from attempt_counter`);
+  });
+
   it('responsável com filho vinculado é recusado e nada é apagado', async () => {
-    await expect(asUserCommit(uB, (c) => c.query(`select public.delete_account(true)`))).rejects.toThrow(/children_linked/);
+    await expect(asUserCommit(uB, (c) => c.query(`select public.delete_account(true, 'senhaB123')`))).rejects.toThrow(/children_linked/);
     expect(await count('family', `id = '${fam.B}'`)).toBe(1);
     expect(await count('child', `id = '${child.B}'`)).toBe(1);
     expect(await count('auth.users', `id = '${uB}'`)).toBe(1);
@@ -249,7 +264,7 @@ describe('direitos do titular', () => {
   it('responsável sem filhos apaga a família inteira e nada da outra', async () => {
     // A ficou sem filhos no teste anterior.
     await q(`insert into audit_log(family_id, actor, action) values ($1,'x','y')`, [fam.A]);
-    await asUserCommit(uA, (c) => c.query(`select public.delete_account(true)`));
+    await asUserCommit(uA, (c) => c.query(`select public.delete_account(true, 'senhaA123')`));
     for (const [t, col] of [['family', 'id'], ['guardian', 'family_id'], ['child', 'family_id'], ['family_settings', 'family_id'], ['alert', 'family_id'], ['audit_log', 'family_id']] as [string, string][]) {
       expect(await count(t, `${col} = '${fam.A}'`), t).toBe(0);
     }
